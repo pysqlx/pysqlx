@@ -212,9 +212,14 @@ With Docker, ``make servers-up`` starts a PostgreSQL and a MySQL server,
 ``make test-servers`` runs the tests of the clients against them and
 ``make servers-down`` stops them. CI runs the scenario against the three
 servers on Linux in the ``servers-linux`` job, and against SQL Server on
-Windows and macOS in the ``sql-server-desktop`` job. The ``unit`` job runs the
-whole test suite with SQLite on every supported system and version of Python,
-except that macOS only runs the oldest and the newest version.
+Windows in the ``sql-server-windows`` job. The ``unit`` job runs the whole test
+suite with SQLite on Linux and Windows, with every supported version of Python.
+
+The tests on macOS are optional, as its runners are scarce. They are in a
+workflow of their own, ``.github/workflows/tests-macos.yml``, which runs the
+whole test suite with the oldest and the newest version of Python, and the
+scenario against SQL Server. Look at the result when a change may behave
+differently on macOS.
 
 A new push to a pull request cancels the runs of its previous push.
 

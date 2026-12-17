@@ -230,6 +230,14 @@ SQL Server on macOS uses an Intel runner (2026-11-25)
    does not work on the Intel runner. macOS runners are scarce, so the unit
    tests only run the oldest and the newest version of Python there.
 
+The tests on macOS are optional (2026-12-16)
+   They are in their own workflow, ``tests-macos.yml``, which runs for pull
+   requests and daily like Tests, but is not required to merge.
+
+   *Why:* macOS runners are scarce. A job which gets none within 15 minutes
+   is canceled and fails its workflow, which made the daily runs of Tests
+   fail although no test did.
+
 Releases are published by GitHub (2026-11-25)
    A release is a GitHub release with a tag ``vX.Y.Z`` on ``master``, after
    a pull request which names the section of the changelog. The Publish
