@@ -23,10 +23,16 @@ Comparisons
      - ``[total] < 50``, ``[total] <= 50``
    * - ``total.is_between(10, 50)``
      - ``[total] BETWEEN 10 AND 50``
+   * - ``total.is_not_between(10, 50)``
+     - ``[total] NOT BETWEEN 10 AND 50``
    * - ``customer.is_in_list(("Ada", "Grace"))``
      - ``[customer] IN ( 'Ada', 'Grace' )``
+   * - ``customer.is_not_in_list(("Ada", "Grace"))``
+     - ``[customer] NOT IN ( 'Ada', 'Grace' )``
    * - ``customer.is_like("A%")``
      - ``[customer] LIKE 'A%'``
+   * - ``customer.is_not_like("A%")``
+     - ``[customer] NOT LIKE 'A%'``
    * - ``placed.is_null()``
      - ``[placed] IS NULL``
    * - ``placed.is_not_null()``

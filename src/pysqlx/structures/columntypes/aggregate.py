@@ -12,6 +12,7 @@ from .logicalclause import (
     GreaterThanEqual,
     LessThan,
     LessThanEqual,
+    NotBetween,
     NotEqual,
 )
 
@@ -94,3 +95,12 @@ class Aggregate:
         :returns: the clause
         """
         return Between(column=self, value0=value0, value1=value1)
+
+    def is_not_between(self, value0: Any, value1: Any) -> NotBetween:
+        """Create a clause which holds when the aggregate is not between two values.
+
+        :param value0: the lower bound
+        :param value1: the upper bound
+        :returns: the clause
+        """
+        return NotBetween(column=self, value0=value0, value1=value1)

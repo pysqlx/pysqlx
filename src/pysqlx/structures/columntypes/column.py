@@ -20,7 +20,10 @@ from .logicalclause import (
     LessThan,
     LessThanEqual,
     Like,
+    NotBetween,
     NotEqual,
+    NotInList,
+    NotLike,
 )
 
 if TYPE_CHECKING:
@@ -158,6 +161,15 @@ class Column(Structure):
         """
         return Between(column=self, value0=value0, value1=value1)
 
+    def is_not_between(self, value0: Any, value1: Any) -> NotBetween:
+        """Create a clause which holds when the column is not between two values.
+
+        :param value0: the lower bound
+        :param value1: the upper bound
+        :returns: the clause
+        """
+        return NotBetween(column=self, value0=value0, value1=value1)
+
     def is_in_list(self, val_list: Iterable[Any]) -> InList:
         """Create a clause which holds when the column is one of the values.
 
@@ -165,6 +177,14 @@ class Column(Structure):
         :returns: the clause
         """
         return InList(column=self, val_list=val_list)
+
+    def is_not_in_list(self, val_list: Iterable[Any]) -> NotInList:
+        """Create a clause which holds when the column is none of the values.
+
+        :param val_list: the values to compare the column with
+        :returns: the clause
+        """
+        return NotInList(column=self, val_list=val_list)
 
     def is_null(self) -> IsNull:
         """Create a clause which holds when the column is null.
@@ -188,6 +208,15 @@ class Column(Structure):
         :returns: the clause
         """
         return Like(column=self, value=other)
+
+    def is_not_like(self, other: Any) -> NotLike:
+        """Create a clause which holds when the column does not match a pattern.
+
+        :param other: the pattern, in which ``%`` stands for any sequence of
+            characters and ``_`` for any single character
+        :returns: the clause
+        """
+        return NotLike(column=self, value=other)
 
     def count(self) -> Aggregate:
         """Create an aggregate which counts the values which are not null.

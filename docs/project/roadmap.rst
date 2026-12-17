@@ -42,7 +42,7 @@ Known defects
 * **Union with a condition.** The ``condition`` of a union is written after
   the last select query, so it only applies to that one.
 * **Empty lists.** ``is_in_list()`` with no value writes ``IN ( )``, which
-  the databases reject.
+  the databases reject. The same holds for ``is_not_in_list()``.
 * **Conditions are not checked.** A query accepts a condition, or a
   ``having``, which uses a column of a table that is not part of the query,
   and fails in the database.
