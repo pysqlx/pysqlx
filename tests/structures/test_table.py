@@ -262,5 +262,6 @@ def test_table_aggregate_conditions() -> None:
     assert keys(value.sum() < 3) == [3]
     assert keys(value.sum() <= 3) == [1, 3]
     assert keys(value.max().is_between(2, 5)) == [1, 2]
+    assert keys(value.max().is_not_between(2, 5)) == [3]
     assert keys(~(table.count() == 1)) == [1]
     assert len({value.sum(), value.sum()}) == 2

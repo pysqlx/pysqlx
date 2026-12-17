@@ -11,17 +11,22 @@ The servers run as Docker containers. Run it with ``make servers-up``,
 which is how the workflows get Docker on a macOS runner.
 
 The addresses to give to the tests, as the environment variables which
-``tests/conftest.py`` reads, are printed after the servers are started.
+``tests/conftest.py`` reads, are printed after the servers are started and
+PostgreSQL and MySQL accept connections. SQL Server has its own wait, in
+``wait_for_sql_server.py``.
 """
 
 import argparse
 import platform
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 
 PASSWORD = "pysqlx_test"
 SQL_SERVER_PASSWORD = "Pysqlx_test_1"
+TIMEOUT = 120.0
+INTERVAL = 1.0
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,8 @@ class Server:
     :param environment: the environment variables which set the server up
     :param variable: the environment variable which gives the server to the tests
     :param address: the value of that variable
+    :param ready_command: the command which succeeds inside the container when
+        the server accepts connections, or nothing to not wait for it
     """
 
     container: str
@@ -44,6 +51,7 @@ class Server:
     environment: dict[str, str]
     variable: str
     address: str
+    ready_command: tuple[str, ...] = ()
 
 
 SERVERS = {
@@ -55,6 +63,7 @@ SERVERS = {
         environment={"POSTGRES_PASSWORD": PASSWORD},
         variable="PYSQLX_TEST_POSTGRESQL",
         address=f"postgres:{PASSWORD}@127.0.0.1:55432/postgres",
+        ready_command=("pg_isready", "-h", "127.0.0.1", "-U", "postgres"),
     ),
     "mysql": Server(
         container="pysqlx-test-mysql",
@@ -64,6 +73,7 @@ SERVERS = {
         environment={"MYSQL_ROOT_PASSWORD": PASSWORD, "MYSQL_DATABASE": "pysqlx"},
         variable="PYSQLX_TEST_MYSQL",
         address=f"root:{PASSWORD}@127.0.0.1:53306/pysqlx",
+        ready_command=("mysqladmin", "ping", "-h", "127.0.0.1", f"-p{PASSWORD}"),
     ),
     "sql-server": Server(
         container="pysqlx-test-sql-server",
@@ -102,8 +112,29 @@ def start_colima() -> None:
     run("colima", "start", "--cpu", "2", "--memory", "4")
 
 
+def wait(server: Server) -> None:
+    """Wait until a server accepts connections, or give up after the timeout.
+
+    The images first start a temporary server, which only listens on a socket,
+    so the commands connect to the address.
+    """
+    start = time.monotonic()
+
+    while True:
+        command = ["docker", "exec", server.container, *server.ready_command]
+
+        if subprocess.run(command, check=False, capture_output=True).returncode == 0:
+            print(f"{server.container} is ready after {time.monotonic() - start:.0f} seconds")
+            return
+
+        if time.monotonic() - start > TIMEOUT:
+            raise SystemExit(f"{server.container} is not ready after {TIMEOUT:.0f} seconds")
+
+        time.sleep(INTERVAL)
+
+
 def up(names: list[str], colima: bool) -> None:
-    """Start the servers."""
+    """Start the servers, and wait until they accept connections."""
     if not is_docker_running():
         if not colima:
             raise SystemExit("Docker is not running; start it, or pass --colima on macOS")
@@ -121,6 +152,10 @@ def up(names: list[str], colima: bool) -> None:
         command += ["-p", f"{server.host_port}:{server.port}", server.image]
 
         run(*command)
+
+    for name in names:
+        if SERVERS[name].ready_command:
+            wait(SERVERS[name])
 
     print("\nGive the servers to the tests with:")
 

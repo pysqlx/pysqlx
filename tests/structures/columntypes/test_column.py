@@ -96,7 +96,19 @@ def test_columns_simple_expressions(local_table: Table, sqlite_dialect: Sqlite) 
     )
 
     assert _check_clause(
+        sqlite_dialect,
+        (integer_column.is_not_between(9, 14)),
+        "[integer_column] NOT BETWEEN 9 AND 14",
+    )
+
+    assert _check_clause(
         sqlite_dialect, (integer_column.is_in_list((9, 14))), "[integer_column] IN ( 9, 14 )"
+    )
+
+    assert _check_clause(
+        sqlite_dialect,
+        (integer_column.is_not_in_list((9, 14))),
+        "[integer_column] NOT IN ( 9, 14 )",
     )
 
     assert _check_clause(sqlite_dialect, (text_column.is_null()), "[text_column] IS NULL")
@@ -105,6 +117,10 @@ def test_columns_simple_expressions(local_table: Table, sqlite_dialect: Sqlite) 
 
     assert _check_clause(
         sqlite_dialect, (text_column.is_like("test%")), "[text_column] LIKE 'test%'"
+    )
+
+    assert _check_clause(
+        sqlite_dialect, (text_column.is_not_like("test%")), "[text_column] NOT LIKE 'test%'"
     )
 
 

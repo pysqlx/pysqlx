@@ -3,6 +3,16 @@ Changelog
 
 All notable changes to ``pysqlx``, most recent first.
 
+Unreleased
+----------
+
+Added
+~~~~~
+
+* ``is_not_between()``, ``is_not_in_list()`` and ``is_not_like()`` on
+  columns, and ``is_not_between()`` on aggregates. They are the same as
+  negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
+
 3.0.0 (2026-11-25)
 ------------------
 

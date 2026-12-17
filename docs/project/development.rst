@@ -208,9 +208,9 @@ variable of the form ``user:password@host:port/database``:
 The scenario creates and drops tables whose names start with ``pysqlx``. Use
 servers which hold nothing else.
 
-With Docker, ``make servers-up`` starts a PostgreSQL and a MySQL server,
-``make test-servers`` runs the tests of the clients against them and
-``make servers-down`` stops them. CI runs the scenario against the three
+With Docker, ``make servers-up`` starts a PostgreSQL and a MySQL server and
+waits until they accept connections, ``make test-servers`` runs the tests of
+the clients against them and ``make servers-down`` stops them. CI runs the scenario against the three
 servers on Linux in the ``servers-linux`` job, and against SQL Server on
 Windows in the ``sql-server-windows`` job. The ``unit`` job runs the whole test
 suite with SQLite on Linux and Windows, with every supported version of Python.
