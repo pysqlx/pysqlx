@@ -15,6 +15,10 @@ To check
 * **First daily runs.** The Tests and CodeQL workflows run daily on
   ``master`` since version 2.1.0. Check that the first runs started and
   passed, as the badge of the README shows their result.
+* **Slow setup of SQL Server on macOS.** The job took about 9 minutes on
+  2026-12-09 and about 30 minutes since 2026-12-10, close to its limit of
+  45, without a change here. Starting the container and installing the ODBC
+  driver became slower. Find out why.
 * **Settings of the repository.** Confirm that these are enabled: private
   vulnerability reporting, which ``SECURITY.md`` sends reporters to, secret
   scanning with push protection, and the security updates of Dependabot.
@@ -22,10 +26,6 @@ To check
 To decide
 ---------
 
-* **The required check on macOS.** ``SQL Server / macos-15-intel`` is
-  required to merge. It waits for a scarce runner and then takes about 11
-  minutes, also for a change of the documentation alone. Options: keep it,
-  require it no longer and rely on the daily run, or run it daily only.
 * **Names which were not changed in version 3.** They were noticed in the
   audit of the names, and need a new major version: ``ascend_by`` and
   ``descend_by``, ``val_list``, ``clause0`` and ``clause1``, ``value0`` and

@@ -1,0 +1,93 @@
+name: Tests on macOS
+
+# Optional: macOS runners are scarce, and a job which gets none fails its
+# workflow. Apart from Tests, that neither fails its run nor blocks a merge.
+on:
+  pull_request:
+    branches: [master]
+  schedule:
+    # Daily on the default branch, as for Tests.
+    - cron: "23 5 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request cancels the run of the previous one.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The make targets run in the environment which install-test prepared.
+  UV_NO_SYNC: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The whole test suite with SQLite, which needs no database server.
+  unit:
+    name: Unit tests / macos-latest / Python ${{ matrix.python-version }}
+
+    strategy:
+      matrix:
+        # The oldest and the newest version only, as the runners are scarce.
+        python-version: ["3.11", "3.14"]
+      fail-fast: false
+
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: make install-test
+
+      - name: Run the tests
+        run: make coverage
+
+  # The ODBC client. SQL Server runs in a container, which needs an Intel runner.
+  sql-server:
+    name: SQL Server / macos-15-intel
+
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+
+    env:
+      PYSQLX_TEST_MSSQL: sa:Pysqlx_test_1@127.0.0.1:1433/master
+      # Fail, instead of skipping, when the server cannot be used.
+      PYSQLX_TEST_REQUIRE_SERVERS: "1"
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Start SQL Server in a container
+        run: make sql-server-up
+
+      - name: Install the ODBC driver for SQL Server
+        run: make odbc-driver
+
+      - name: Install dependencies
+        run: make install-test
+
+      - name: Wait for SQL Server
+        run: make sql-server-wait
+
+      - name: Run the tests
+        run: make test-sql-server
