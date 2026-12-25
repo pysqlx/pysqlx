@@ -101,6 +101,17 @@ Names say what something is (2026-11-25)
    *Why:* the maintainer chose a clean break in a major version over a
    period with two names for everything.
 
+Types which a database lacks are stored as text (2026-12-25)
+   A UUID is a ``char(36)`` on MySQL, and JSON is an ``nvarchar(max)`` with a
+   binary collation on SQL Server. ``reflect()`` reads these columns as text.
+   JSON is written without spaces and with sorted keys.
+
+   *Why:* text can be read by other programs and in the SQL shown for
+   reading, which a UUID in ``binary(16)`` cannot. Guessing the type from
+   the size of a column would turn other text into UUIDs. One way of writing
+   JSON lets the databases which compare text find equal values, and the
+   collation keeps ``"a"`` and ``"A"`` apart.
+
 Python 3.11 or newer (2026-11-25)
    ``override``, which Python 3.12 added, comes from ``pysqlx._compat``.
 

@@ -18,7 +18,10 @@ from .columntypes import (
     DecimalColumn,
     FloatColumn,
     IntegerColumn,
+    JsonColumn,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .database import Database
 from .foreign_key import ForeignKey
@@ -366,6 +369,81 @@ class Table(Structure):
         :returns: the new column
         """
         column = DateColumn(
+            column_name=column_name,
+            table=weakref.proxy(self),
+            default_value=default_value,
+            is_primary_key=is_primary_key,
+            is_required=is_required,
+        )
+        self.append_column(col_obj=column)
+        return column
+
+    def append_time_column(
+        self,
+        column_name: str,
+        default_value: Any = None,
+        is_primary_key: bool = False,
+        is_required: bool = False,
+    ) -> TimeColumn:
+        """Add a column which holds times of day, without a date.
+
+        :param column_name: the name of the column
+        :param default_value: the default value of the column, if any
+        :param is_primary_key: whether the column is part of the primary key
+        :param is_required: whether the column rejects null values
+        :returns: the new column
+        """
+        column = TimeColumn(
+            column_name=column_name,
+            table=weakref.proxy(self),
+            default_value=default_value,
+            is_primary_key=is_primary_key,
+            is_required=is_required,
+        )
+        self.append_column(col_obj=column)
+        return column
+
+    def append_uuid_column(
+        self,
+        column_name: str,
+        default_value: Any = None,
+        is_primary_key: bool = False,
+        is_required: bool = False,
+    ) -> UuidColumn:
+        """Add a column which holds UUIDs.
+
+        :param column_name: the name of the column
+        :param default_value: the default value of the column, if any
+        :param is_primary_key: whether the column is part of the primary key
+        :param is_required: whether the column rejects null values
+        :returns: the new column
+        """
+        column = UuidColumn(
+            column_name=column_name,
+            table=weakref.proxy(self),
+            default_value=default_value,
+            is_primary_key=is_primary_key,
+            is_required=is_required,
+        )
+        self.append_column(col_obj=column)
+        return column
+
+    def append_json_column(
+        self,
+        column_name: str,
+        default_value: Any = None,
+        is_primary_key: bool = False,
+        is_required: bool = False,
+    ) -> JsonColumn:
+        """Add a column which holds JSON documents.
+
+        :param column_name: the name of the column
+        :param default_value: the default value of the column, if any
+        :param is_primary_key: whether the column is part of the primary key
+        :param is_required: whether the column rejects null values
+        :returns: the new column
+        """
+        column = JsonColumn(
             column_name=column_name,
             table=weakref.proxy(self),
             default_value=default_value,

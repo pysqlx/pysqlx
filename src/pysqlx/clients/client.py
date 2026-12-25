@@ -1,14 +1,17 @@
 """Interface of the clients."""
 
+import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from itertools import zip_longest
 from pathlib import Path
 from time import perf_counter
 from types import TracebackType
 from typing import Any, Self
+from uuid import UUID
 
 from ..dialects import Dialect, MsSql, MySql, PostgreSql, Sqlite
 from ..exceptions import (
@@ -45,9 +48,13 @@ from ..structures import (
     DatetimeColumn,
     DecimalColumn,
     Join,
+    JsonColumn,
+    JsonValue,
     Schema,
     Structure,
     Table,
+    TimeColumn,
+    UuidColumn,
 )
 
 _dialect_types: dict[str, Callable[[], Dialect]] = {
@@ -71,7 +78,26 @@ def _find_column(table: Table, column_name: str) -> Column:
     raise PysqlxError(f'column "{column_name}" is not in table "{table.table_name}"')
 
 
-def _convert_result_value(value: Any, item: Column | Aggregate) -> Any:
+def _convert_query_values(query: Query, values: Sequence[Any]) -> Sequence[Any]:
+    """Write the values which a query stores in JSON columns as JSON."""
+    if not isinstance(query, (Insert, Update)):
+        return values
+
+    if not any(isinstance(column, JsonColumn) for column in query.columns):
+        return values
+
+    # A wrong number of values is left to the database to reject.
+    return [
+        JsonValue(value).text if isinstance(column, JsonColumn) and value is not None else value
+        for value, column in zip_longest(values, query.columns[: len(values)])
+    ]
+
+
+def _convert_result_value(
+    value: Any,
+    item: Column | Aggregate,
+    load_json: Callable[[Any], Any],
+) -> Any:
     """Convert a value read from a database to the type of its column."""
     if isinstance(item, Aggregate):
         if item.column is None or item.function_name not in ("MAX", "MIN"):
@@ -87,6 +113,19 @@ def _convert_result_value(value: Any, item: Column | Aggregate) -> Any:
 
     if isinstance(item, DateColumn):
         return date.fromisoformat(value) if isinstance(value, str) else value
+
+    if isinstance(item, TimeColumn):
+        # MySQL gives a duration, which may be negative or longer than a day.
+        if isinstance(value, timedelta) and timedelta(0) <= value < timedelta(days=1):
+            return (datetime.min + value).time()
+
+        return time.fromisoformat(value) if isinstance(value, str) else value
+
+    if isinstance(item, UuidColumn):
+        return value if isinstance(value, UUID) else UUID(str(value))
+
+    if isinstance(item, JsonColumn):
+        return load_json(value)
 
     if isinstance(item, BooleanColumn):
         return bool(value)
@@ -410,6 +449,10 @@ class Client(ABC):
         """Convert the values which the library of the client cannot take."""
         return parameters
 
+    def _load_json(self, value: Any) -> Any:
+        """Convert what the library of the client gives for a JSON column."""
+        return json.loads(value) if isinstance(value, (str, bytes)) else value
+
     def _convert_rows(
         self,
         rows: Sequence[Sequence[Any]],
@@ -417,7 +460,8 @@ class Client(ABC):
     ) -> tuple[tuple[Any, ...], ...]:
         return tuple(
             tuple(
-                _convert_result_value(value, item) for value, item in zip(row, items, strict=True)
+                _convert_result_value(value, item, self._load_json)
+                for value, item in zip(row, items, strict=True)
             )
             for row in rows
         )
@@ -461,14 +505,20 @@ class Client(ABC):
         condition_parameters: list[Any] = []
         sql_string = self._dialect.get_query_string(query, condition_parameters)
 
-        return self._execute(sql_string, [*(parameters or ()), *condition_parameters])
+        return self._execute(
+            sql_string, [*_convert_query_values(query, parameters or ()), *condition_parameters]
+        )
 
     def _run_many(self, query: Query, parameters_list: Sequence[Sequence[Any]]) -> Any:
         condition_parameters: list[Any] = []
         sql_string = self._dialect.get_query_string(query, condition_parameters)
 
         return self._execute_many(
-            sql_string, [[*row, *condition_parameters] for row in parameters_list]
+            sql_string,
+            [
+                [*_convert_query_values(query, row), *condition_parameters]
+                for row in parameters_list
+            ],
         )
 
     def _fetch(self, query: Query, parameters: Sequence[Any] | None) -> list[Any]:

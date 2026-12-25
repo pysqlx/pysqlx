@@ -15,9 +15,12 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -110,6 +113,18 @@ class PostgreSql(Dialect):
         return self._get_declaration_string(column, type_string="text")
 
     @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time")
+
+    @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        return self._get_declaration_string(column, type_string="uuid")
+
+    @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        return self._get_declaration_string(column, type_string="jsonb")
+
+    @override
     def get_Exists_database_string(self, query: Exists, parameters: list[Any] | None = None) -> str:
         database = cast(Database, query.structure)
 
@@ -192,6 +207,15 @@ class PostgreSql(Dialect):
 
         if data_type == "date":
             return {"kind": "date"}
+
+        if data_type in ("time without time zone", "time with time zone"):
+            return {"kind": "time"}
+
+        if data_type == "uuid":
+            return {"kind": "uuid"}
+
+        if data_type in ("json", "jsonb"):
+            return {"kind": "json"}
 
         if data_type == "boolean":
             return {"kind": "boolean"}

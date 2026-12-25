@@ -69,6 +69,15 @@ order in which they appear in the table. Each method returns the new column.
    * - ``append_date_column()``
      - :py:class:`~datetime.date` values
      -
+   * - ``append_time_column()``
+     - :py:class:`~datetime.time` values
+     -
+   * - ``append_uuid_column()``
+     - :py:class:`~uuid.UUID` values
+     -
+   * - ``append_json_column()``
+     - JSON: dictionaries, lists, strings, numbers and booleans
+     -
    * - ``append_binary_column()``
      - :py:class:`bytes` of unlimited size
      -
@@ -96,6 +105,36 @@ quotes: ``default_value="'new'"``.
     total = orders.append_decimal_column(column_name="total", precision=10, scale=2)
 
 The columns of a table are available as ``orders.columns``.
+
+JSON
+~~~~
+
+The values of a JSON column are ordinary Python values, which are written as
+JSON when they are stored and read back as what they were:
+
+.. code-block:: python
+
+    settings = Table(table_name="settings")
+    user = settings.append_integer_column(column_name="user", is_primary_key=True)
+    options = settings.append_json_column(column_name="options")
+
+    client.create(settings).execute()
+    client.insert(settings).execute(parameters=(1, {"theme": "dark", "sizes": [1, 2]}))
+
+    print(client.select(settings, condition=options == {"sizes": [1, 2], "theme": "dark"}).execute())
+    # ((1, {'sizes': [1, 2], 'theme': 'dark'}),)
+
+``None`` is a null value of the database, not the ``null`` of JSON, which can
+only be used inside a dictionary or a list. A value which JSON cannot hold,
+such as a set or a date, raises
+:py:class:`~pysqlx.exceptions.InvalidArgumentError`.
+
+A JSON column can be compared with a whole value, using ``==``, ``!=``,
+``is_in_list()`` and ``is_not_in_list()``. The order of the keys does not
+matter. Other conditions depend on the database.
+
+On MySQL, the default value of a JSON column needs parentheses:
+``default_value="('{}')"``. The other databases accept them too.
 
 Foreign keys
 ------------
@@ -160,6 +199,15 @@ the tables they refer to:
 
     print(foreign_key.reference_table.table_name)
     # customers
+
+Two types are stored as text where the database has no type of its own, so
+``reflect()`` reads their columns as something else, whose values are strings:
+
+* a UUID column on MySQL is a ``char(36)``, and read as a character string
+  column of size 36
+* a JSON column on SQL Server is an ``nvarchar(max)``, and read as a Unicode
+  text column. The same holds for MariaDB, where ``json`` is another name for
+  ``longtext``.
 
 A column whose type the package does not know raises
 :py:class:`~pysqlx.exceptions.UnsupportedOperationError`.

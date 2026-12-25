@@ -14,6 +14,13 @@ Added
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
 * ``ascend_by`` and ``descend_by`` of a select query accept aggregates, to
   sort groups of rows, for example the customers by the sum of their orders.
+* ``append_time_column()``, a column which holds
+  :py:class:`~datetime.time` values.
+* ``append_uuid_column()``, a column which holds :py:class:`~uuid.UUID`
+  values.
+* ``append_json_column()``, a column which holds JSON, given and read as
+  dictionaries, lists, strings, numbers and booleans.
+* ``reflect()`` reads columns of these types.
 * A figure in the README.
 * ``Clause.get_columns()``, the columns which a clause uses, and
   ``Clause.replace_columns()``, a copy of a clause which uses other columns.

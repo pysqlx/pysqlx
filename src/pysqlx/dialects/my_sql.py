@@ -16,9 +16,12 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -81,6 +84,11 @@ class MySql(Dialect):
         return super().get_literal_string(val)
 
     @override
+    def _get_json_string(self, text_string: str) -> str:
+        # JSON is never equal to a string. MariaDB cannot cast to JSON.
+        return f"JSON_EXTRACT({text_string}, '$')"
+
+    @override
     def _get_identity_string(self) -> str:
         return "AUTO_INCREMENT"
 
@@ -125,6 +133,19 @@ class MySql(Dialect):
     @override
     def get_TextColumn_declaration(self, column: TextColumn) -> str:
         return self._get_declaration_string(column, type_string="longtext")
+
+    @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time(6)")
+
+    @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        # MySQL has no type for UUIDs, so they are stored as text.
+        return self._get_declaration_string(column, type_string="char(36)")
+
+    @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        return self._get_declaration_string(column, type_string="json")
 
     @override
     def get_Create_schema_string(self, query: Create, parameters: list[Any] | None = None) -> str:
@@ -233,6 +254,12 @@ class MySql(Dialect):
 
         if data_type == "date":
             return {"kind": "date"}
+
+        if data_type == "time":
+            return {"kind": "time"}
+
+        if data_type == "json":
+            return {"kind": "json"}
 
         if data_type == "decimal":
             return {"kind": "decimal", "precision": precision}

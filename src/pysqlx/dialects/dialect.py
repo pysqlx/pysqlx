@@ -37,9 +37,13 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
+    JsonValue,
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from ..structures.columntypes.logicalclause import (
     And,
@@ -198,6 +202,10 @@ class Dialect(ABC):
     def _get_binary_string(self, val: bytes) -> str:
         return "X'" + val.hex() + "'"
 
+    def _get_json_string(self, text_string: str) -> str:
+        """Get the SQL which a JSON column is compared with, from that of its text."""
+        return text_string
+
     def _convert_value(
         self,
         val: object,
@@ -209,6 +217,9 @@ class Dialect(ABC):
 
         if isinstance(val, (Column, Aggregate)):
             return self.get_select_item_string(val, is_qualified)
+
+        if isinstance(val, JsonValue):
+            return self._get_json_string(self._convert_value(val.text, parameters, is_qualified))
 
         if parameters is None:
             return self.get_literal_string(val)
@@ -325,6 +336,30 @@ class Dialect(ABC):
     @abstractmethod
     def get_TextColumn_declaration(self, column: TextColumn) -> str:
         """Get the declaration of a text column.
+
+        :param column: the column
+        :returns: the declaration used when creating the table
+        """
+
+    @abstractmethod
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        """Get the declaration of a time column.
+
+        :param column: the column
+        :returns: the declaration used when creating the table
+        """
+
+    @abstractmethod
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        """Get the declaration of a UUID column.
+
+        :param column: the column
+        :returns: the declaration used when creating the table
+        """
+
+    @abstractmethod
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        """Get the declaration of a JSON column.
 
         :param column: the column
         :returns: the declaration used when creating the table
@@ -1098,6 +1133,12 @@ ORDER BY c.ordinal_position"""
             table.append_datetime_column(**common)
         elif kind == "date":
             table.append_date_column(**common)
+        elif kind == "json":
+            table.append_json_column(**common)
+        elif kind == "uuid":
+            table.append_uuid_column(**common)
+        elif kind == "time":
+            table.append_time_column(**common)
         elif kind == "boolean":
             table.append_boolean_column(**common)
         elif kind == "decimal":

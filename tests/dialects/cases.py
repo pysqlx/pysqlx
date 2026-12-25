@@ -1,9 +1,10 @@
 """Queries whose SQL is compared for every dialect."""
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from pysqlx.clients import ClientFactory
 from pysqlx.dialects import Dialect
@@ -43,6 +44,11 @@ def build_cases() -> dict[str, Callable[[], Query]]:
     total = orders.append_float_column(column_name="total")
     orders.append_foreign_key(columns=[order_customer], reference_columns=[customer_id])
 
+    events = Table(table_name="events")
+    starts = events.append_time_column(column_name="starts", default_value="'08:30:00'")
+    event_key = events.append_uuid_column(column_name="key", is_required=True)
+    event_data = events.append_json_column(column_name="data", is_required=True)
+
     index = Index(index_name="by name", table=customers, columns=[name, code], is_unique=True)
     other = orders.alias("o 2")
 
@@ -53,6 +59,7 @@ def build_cases() -> dict[str, Callable[[], Query]]:
     return {
         "create_table": lambda: client.create(customers),
         "create_table_keys": lambda: client.create(orders),
+        "create_table_types": lambda: client.create(events),
         "create_database": lambda: client.create(shop),
         "create_schema": lambda: client.create(sales),
         "create_index": lambda: client.create(index),
@@ -94,6 +101,22 @@ def build_cases() -> dict[str, Callable[[], Query]]:
             orders,
             columns=[total],
             condition=order_id.is_in_list(()) | (line.is_not_in_list(()) & (total > 1)),
+        ),
+        "select_time": lambda: client.select(
+            events,
+            columns=[starts],
+            condition=starts.is_between(time(8, 30), time(17, 0, 0, 250000)),
+        ),
+        "select_uuid": lambda: client.select(
+            events,
+            columns=[event_key],
+            condition=event_key == UUID("12345678-1234-5678-1234-567812345678"),
+        ),
+        "select_json": lambda: client.select(
+            events,
+            columns=[event_data],
+            condition=(event_data == {"b": "it's", "a": [1, None]})
+            | event_data.is_in_list(("x", 5)),
         ),
         "select_top": lambda: client.select(orders, columns=[total], limit=5),
         "select_sorted": lambda: client.select(

@@ -11,7 +11,11 @@ from pysqlx.structures import (
     ForeignKey,
     Index,
     Join,
+    JsonColumn,
+    JsonValue,
     Table,
+    TimeColumn,
+    UuidColumn,
 )
 
 
@@ -31,6 +35,44 @@ def test_table_new_columns() -> None:
     for precision, scale in ((0, 0), (10, -1), (2, 3)):
         with pytest.raises(InvalidArgumentError):
             table.append_decimal_column(column_name="e", precision=precision, scale=scale)
+
+
+def test_table_time_column() -> None:
+    column = Table(table_name="t").append_time_column(column_name="a", is_required=True)
+
+    assert isinstance(column, TimeColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, False)
+
+
+def test_table_uuid_column() -> None:
+    column = Table(table_name="t").append_uuid_column(column_name="a", is_primary_key=True)
+
+    assert isinstance(column, UuidColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, True)
+
+
+def test_table_json_column() -> None:
+    table = Table(table_name="t")
+    column = table.append_json_column(column_name="a", is_required=True)
+    other = table.append_json_column(column_name="b")
+
+    assert isinstance(column, JsonColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, False)
+    assert len({column, other, column}) == 2
+
+    value = (column == {"b": 1, "a": "é"}).rhs
+
+    assert isinstance(value, JsonValue)
+    assert value.text == '{"a":"é","b":1}'
+    assert repr(value) == 'JsonValue({"a":"é","b":1})'
+
+    # Null and other columns are not values of JSON.
+    assert (column == None).rhs is None  # noqa: E711
+    assert (column != other).rhs is other
+
+    for invalid in (float("nan"), {1, 2}, b"x"):
+        with pytest.raises(InvalidArgumentError):
+            column == invalid  # noqa: B015
 
 
 def test_table_invalid_columns() -> None:

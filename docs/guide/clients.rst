@@ -73,9 +73,10 @@ for example to save a database kept in memory:
 
     memory_client.backup_to(disk_client)
 
-SQLite has no types for dates, decimal numbers and booleans. The client
-stores dates as text and booleans as integers, and converts them back when
-they are read from a column of the matching type.
+SQLite has no types for dates, times, decimal numbers, UUIDs, JSON and
+booleans. The client stores dates, times, UUIDs and JSON as text and booleans
+as integers, and converts them back when they are read from a column of the
+matching type.
 
 SQLite stores decimal numbers as integers or as floating point numbers,
 whatever the ``precision`` and ``scale`` of the column. This has limits:
@@ -193,6 +194,17 @@ The clients hide most differences. These remain:
   inside a database: a schema is another name for a database.
 * SQL Server needs ``ascend_by`` or ``descend_by`` to use ``offset``.
 * MySQL does not support full joins.
+* MySQL stores UUIDs as text, so ``reflect()`` reads them as strings.
+* SQL Server stores JSON as text, so ``reflect()`` reads it as strings.
+* SQLite and SQL Server compare JSON as text. The client writes equal values
+  in the same way, but a value which another program stored may have other
+  spaces or another order of its keys, and ``1`` is not equal to ``1.0``.
+* PostgreSQL stores JSON as ``jsonb``. ``reflect()`` also reads columns of the
+  type ``json``, which PostgreSQL cannot compare.
+* The databases sort UUIDs differently.
+* The times of MySQL can be negative or longer than a day. The client gives
+  such a value, which another program stored, as a
+  :py:class:`~datetime.timedelta`.
 * MySQL ends an open transaction when a table is created or dropped.
 * PostgreSQL compares strings with ``is_like()`` case-sensitively. MySQL and
   SQL Server usually do not.

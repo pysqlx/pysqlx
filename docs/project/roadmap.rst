@@ -73,8 +73,6 @@ Features
 * Read the indexes of a table with ``reflect()``.
 * Keep the Unicode flag of character columns in ``reflect()`` on PostgreSQL
   and MySQL.
-* Columns for more types, such as times, JSON and UUID. ``reflect()`` raises
-  ``UnsupportedOperationError`` for a column of an unknown type.
 
 Project
 -------
