@@ -20,6 +20,7 @@ from ..structures import (
     Table,
     TextColumn,
     TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -122,6 +123,10 @@ class Sqlite(Dialect):
         return self._get_declaration_string(column, type_string="time")
 
     @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        return self._get_declaration_string(column, type_string="uuid")
+
+    @override
     def get_Create_database_string(self, query: Create, parameters: list[Any] | None = None) -> str:
         raise UnsupportedOperationError("database creation is not supported in SQLite")
 
@@ -206,6 +211,8 @@ FROM pragma_table_info({name}) p ORDER BY p.cid"""
                 arguments = {"kind": "date"}
             elif type_name == "time":
                 arguments = {"kind": "time"}
+            elif type_name == "uuid":
+                arguments = {"kind": "uuid"}
             elif type_name in ("boolean", "bool"):
                 arguments = {"kind": "boolean"}
             elif type_name in ("decimal", "numeric"):

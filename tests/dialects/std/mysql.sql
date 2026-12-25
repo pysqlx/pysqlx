@@ -24,7 +24,8 @@ FOREIGN KEY (`customer_id`) REFERENCES `shop`.`customers` (`id`)
 )
 -- create_table_types
 CREATE TABLE `events` (
-`starts` time(6) DEFAULT '08:30:00'
+`starts` time(6) DEFAULT '08:30:00',
+`key` char(36) NOT NULL
 )
 -- create_database
 CREATE DATABASE `shop`
@@ -95,6 +96,10 @@ SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE %s) AND (`code
 SELECT `starts` FROM `events` WHERE `starts` BETWEEN '08:30:00' AND '17:00:00.250000'
 -- select_time [datetime.time(8, 30), datetime.time(17, 0, 0, 250000)]
 SELECT `starts` FROM `events` WHERE `starts` BETWEEN %s AND %s
+-- select_uuid
+SELECT `key` FROM `events` WHERE `key` = '12345678-1234-5678-1234-567812345678'
+-- select_uuid [UUID('12345678-1234-5678-1234-567812345678')]
+SELECT `key` FROM `events` WHERE `key` = %s
 -- select_top
 SELECT `total` FROM `orders` LIMIT 5
 -- select_sorted

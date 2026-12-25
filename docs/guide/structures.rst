@@ -72,6 +72,9 @@ order in which they appear in the table. Each method returns the new column.
    * - ``append_time_column()``
      - :py:class:`~datetime.time` values
      -
+   * - ``append_uuid_column()``
+     - :py:class:`~uuid.UUID` values
+     -
    * - ``append_binary_column()``
      - :py:class:`bytes` of unlimited size
      -
@@ -163,6 +166,10 @@ the tables they refer to:
 
     print(foreign_key.reference_table.table_name)
     # customers
+
+MySQL has no type for UUIDs, which are stored as ``char(36)``. ``reflect()``
+therefore reads such a column as a character string column of size 36, whose
+values are strings.
 
 A column whose type the package does not know raises
 :py:class:`~pysqlx.exceptions.UnsupportedOperationError`.

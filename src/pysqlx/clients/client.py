@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 from types import TracebackType
 from typing import Any, Self
+from uuid import UUID
 
 from ..dialects import Dialect, MsSql, MySql, PostgreSql, Sqlite
 from ..exceptions import (
@@ -49,6 +50,7 @@ from ..structures import (
     Structure,
     Table,
     TimeColumn,
+    UuidColumn,
 )
 
 _dialect_types: dict[str, Callable[[], Dialect]] = {
@@ -95,6 +97,9 @@ def _convert_result_value(value: Any, item: Column | Aggregate) -> Any:
             return (datetime.min + value).time()
 
         return time.fromisoformat(value) if isinstance(value, str) else value
+
+    if isinstance(item, UuidColumn):
+        return value if isinstance(value, UUID) else UUID(str(value))
 
     if isinstance(item, BooleanColumn):
         return bool(value)

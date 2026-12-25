@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, time
 from decimal import Decimal
+from uuid import UUID
 
 import pytest
 
@@ -38,6 +39,7 @@ ROWS = (
 
 def run_scenario(client: Client) -> None:
     run_time_scenario(client)
+    run_uuid_scenario(client)
 
     customers = Table(table_name="pysqlx_customers")
     customer_id = customers.append_integer_column(column_name="id", is_primary_key=True)
@@ -387,5 +389,54 @@ def run_time_scenario(client: Client) -> None:
     )
 
     assert client.select(table, columns=[closes], condition=key == 3).execute() == ((time(20, 0),),)
+
+    client.drop(table).execute()
+
+
+def run_uuid_scenario(client: Client) -> None:
+    table = Table(table_name="pysqlx_uuids")
+    key = table.append_uuid_column(column_name="id", is_primary_key=True)
+    parent = table.append_uuid_column(column_name="parent")
+
+    if client.exists(table).execute():
+        client.drop(table).execute()
+
+    client.create(table).execute()
+
+    first = UUID("0a1b2c3d-0000-4000-8000-00000000abcd")
+    second = UUID("12345678-1234-5678-1234-567812345678")
+    rows = ((first, None), (second, first))
+
+    client.insert(table).execute(parameters=rows[0])
+    client.insert(table).execute_many(parameters_list=rows[1:])
+
+    reflected = client.reflect("pysqlx_uuids").execute()
+
+    # MySQL stores a UUID as text.
+    if client.dialect_name == "mysql":
+        for column in reflected.columns:
+            assert isinstance(column, CharStringColumn)
+            assert (column.size, column.is_fixed) == (36, True)
+    else:
+        assert [type(col).__name__ for col in reflected.columns] == ["UuidColumn"] * 2
+        assert set(client.select(reflected).execute()) == set(rows)
+
+    assert [col.is_primary_key for col in reflected.columns] == [True, False]
+    assert set(client.select(table).execute()) == set(rows)
+
+    def ids(condition: Clause) -> set[UUID]:
+        query = client.select(table, columns=[key], condition=condition)
+        return {row[0] for row in query.execute()}
+
+    assert ids(key == first) == {first}
+    assert ids(key != first) == {second}
+    assert ids(key.is_in_list((first, second))) == {first, second}
+    assert ids(key.is_not_in_list((first,))) == {second}
+    assert ids(parent == first) == {second}
+    assert ids(parent.is_null()) == {first}
+
+    client.update(table, columns=[parent], condition=key == first).execute(parameters=(second,))
+
+    assert ids(parent == second) == {first}
 
     client.drop(table).execute()

@@ -20,6 +20,7 @@ from ..structures import (
     Table,
     TextColumn,
     TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -130,6 +131,11 @@ class MySql(Dialect):
     @override
     def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
         return self._get_declaration_string(column, type_string="time(6)")
+
+    @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        # MySQL has no type for UUIDs, so they are stored as text.
+        return self._get_declaration_string(column, type_string="char(36)")
 
     @override
     def get_Create_schema_string(self, query: Create, parameters: list[Any] | None = None) -> str:

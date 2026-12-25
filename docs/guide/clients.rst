@@ -73,8 +73,8 @@ for example to save a database kept in memory:
 
     memory_client.backup_to(disk_client)
 
-SQLite has no types for dates, times, decimal numbers and booleans. The client
-stores dates, times and decimal numbers as text and booleans as integers, and
+SQLite has no types for dates, times, decimal numbers, UUIDs and booleans. The
+client stores dates, times, decimal numbers and UUIDs as text and booleans as integers, and
 converts them back when they are read from a column of the matching type.
 Decimal numbers are compared and added up as floating point numbers.
 
@@ -180,6 +180,8 @@ The clients hide most differences. These remain:
   inside a database: a schema is another name for a database.
 * SQL Server needs ``ascend_by`` or ``descend_by`` to use ``offset``.
 * MySQL does not support full joins.
+* MySQL stores UUIDs as text, so ``reflect()`` reads them as strings.
+* The databases sort UUIDs differently.
 * The times of MySQL can be negative or longer than a day. The client gives
   such a value, which another program stored, as a
   :py:class:`~datetime.timedelta`.

@@ -21,6 +21,7 @@ from ..structures import (
     Table,
     TextColumn,
     TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -128,6 +129,10 @@ class MsSql(Dialect):
     @override
     def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
         return self._get_declaration_string(column, type_string="time")
+
+    @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        return self._get_declaration_string(column, type_string="uniqueidentifier")
 
     @override
     def get_Drop_index_string(self, query: Drop, parameters: list[Any] | None = None) -> str:
@@ -260,6 +265,9 @@ else
 
         if data_type == "time":
             return {"kind": "time"}
+
+        if data_type == "uniqueidentifier":
+            return {"kind": "uuid"}
 
         if data_type == "bit":
             return {"kind": "boolean"}

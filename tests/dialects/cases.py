@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from pysqlx.clients import ClientFactory
 from pysqlx.dialects import Dialect
@@ -45,6 +46,7 @@ def build_cases() -> dict[str, Callable[[], Query]]:
 
     events = Table(table_name="events")
     starts = events.append_time_column(column_name="starts", default_value="'08:30:00'")
+    event_key = events.append_uuid_column(column_name="key", is_required=True)
 
     index = Index(index_name="by name", table=customers, columns=[name, code], is_unique=True)
     other = orders.alias("o 2")
@@ -95,7 +97,14 @@ def build_cases() -> dict[str, Callable[[], Query]]:
             ),
         ),
         "select_time": lambda: client.select(
-            events, condition=starts.is_between(time(8, 30), time(17, 0, 0, 250000))
+            events,
+            columns=[starts],
+            condition=starts.is_between(time(8, 30), time(17, 0, 0, 250000)),
+        ),
+        "select_uuid": lambda: client.select(
+            events,
+            columns=[event_key],
+            condition=event_key == UUID("12345678-1234-5678-1234-567812345678"),
         ),
         "select_top": lambda: client.select(orders, columns=[total], limit=5),
         "select_sorted": lambda: client.select(

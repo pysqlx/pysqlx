@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from typing import Any
+from uuid import UUID
 
 from .._compat import override
 from ..exceptions import MissingDependencyError
@@ -101,6 +102,10 @@ class MySqlClient(Client):
 
         self._set_connection(self._connect(user_name, lambda: pymysql.connect(**arguments)))
         self._set_dialect(dialect_name)
+
+    @override
+    def _convert_parameters(self, parameters: Sequence[Any]) -> Sequence[Any]:
+        return [str(value) if isinstance(value, UUID) else value for value in parameters]
 
     @override
     def _begin_transaction(self) -> None:

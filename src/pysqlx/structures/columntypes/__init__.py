@@ -13,6 +13,7 @@ from .integer_column import IntegerColumn
 from .logicalclause import Clause
 from .text_column import TextColumn
 from .time_column import TimeColumn
+from .uuid_column import UuidColumn
 
 __all__ = [
     "Aggregate",
@@ -28,4 +29,5 @@ __all__ = [
     "IntegerColumn",
     "TextColumn",
     "TimeColumn",
+    "UuidColumn",
 ]

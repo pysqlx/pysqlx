@@ -14,6 +14,8 @@ Added
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
 * ``append_time_column()``, a column which holds
   :py:class:`~datetime.time` values.
+* ``append_uuid_column()``, a column which holds :py:class:`~uuid.UUID`
+  values.
 
 3.0.0 (2026-11-25)
 ------------------

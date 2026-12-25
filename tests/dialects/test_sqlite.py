@@ -41,6 +41,7 @@ def test_sqlite_reflection() -> None:
             ("j", "varchar", 0, None, 0, sql),
             ("k", "numeric", 0, None, 0, sql),
             ("time", "time", 0, None, 0, sql),
+            ("uuid", "uuid", 0, None, 0, sql),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 8}, "KIR", None),
@@ -56,6 +57,7 @@ def test_sqlite_reflection() -> None:
         ("CharStringColumn", "j", {"size": 255, "is_fixed": False, "is_unicode": False}, "", None),
         ("DecimalColumn", "k", {"precision": 18}, "", None),
         ("TimeColumn", "time", {}, "", None),
+        ("UuidColumn", "uuid", {}, "", None),
     ]
 
     # Without AUTOINCREMENT in its definition, the key is not an identity.

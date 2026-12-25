@@ -14,6 +14,7 @@ from .columntypes import (
     IntegerColumn,
     TextColumn,
     TimeColumn,
+    UuidColumn,
 )
 from .database import Database
 from .foreign_key import ForeignKey
@@ -44,4 +45,5 @@ __all__ = [
     "Table",
     "TextColumn",
     "TimeColumn",
+    "UuidColumn",
 ]

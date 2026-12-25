@@ -64,6 +64,7 @@ Columns
    IntegerColumn
    TextColumn
    TimeColumn
+   UuidColumn
    Aggregate
 
 Conditions

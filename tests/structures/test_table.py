@@ -13,6 +13,7 @@ from pysqlx.structures import (
     Join,
     Table,
     TimeColumn,
+    UuidColumn,
 )
 
 
@@ -39,6 +40,13 @@ def test_table_time_column() -> None:
 
     assert isinstance(column, TimeColumn)
     assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, False)
+
+
+def test_table_uuid_column() -> None:
+    column = Table(table_name="t").append_uuid_column(column_name="a", is_primary_key=True)
+
+    assert isinstance(column, UuidColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, True)
 
 
 def test_table_invalid_columns() -> None:
