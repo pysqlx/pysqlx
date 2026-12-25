@@ -17,8 +17,11 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Table,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -117,6 +120,19 @@ class Sqlite(Dialect):
         return self._get_declaration_string(column, type_string="text")
 
     @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time")
+
+    @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        return self._get_declaration_string(column, type_string="uuid")
+
+    @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        # A type with "text" in its name keeps SQLite from storing "1" as a number.
+        return self._get_declaration_string(column, type_string="json text")
+
+    @override
     def get_Create_database_string(self, query: Create, parameters: list[Any] | None = None) -> str:
         raise UnsupportedOperationError("database creation is not supported in SQLite")
 
@@ -199,6 +215,12 @@ FROM pragma_table_info({name}) p ORDER BY p.cid"""
                 arguments = {"kind": "datetime"}
             elif type_name == "date":
                 arguments = {"kind": "date"}
+            elif type_name == "time":
+                arguments = {"kind": "time"}
+            elif type_name == "uuid":
+                arguments = {"kind": "uuid"}
+            elif type_name in ("json", "json text"):
+                arguments = {"kind": "json"}
             elif type_name in ("boolean", "bool"):
                 arguments = {"kind": "boolean"}
             elif type_name in ("decimal", "numeric"):
@@ -234,3 +256,13 @@ FROM pragma_table_info({name}) p ORDER BY p.cid"""
 
         return f"""SELECT id, "from", NULL, "table", "to"
 FROM pragma_foreign_key_list({name}) ORDER BY id, seq"""
+
+    @override
+    def get_indexes_string(self, table: Table) -> str:
+        name = self.get_literal_string(table.table_name)
+
+        # An expression has no column name.
+        return f"""SELECT i.name, c.name, i."unique"
+FROM pragma_index_list({name}) i JOIN pragma_index_info(i.name) c
+WHERE i.origin != 'pk' AND i.partial = 0
+ORDER BY i.name, c.seqno"""

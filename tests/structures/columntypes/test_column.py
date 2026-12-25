@@ -234,3 +234,19 @@ def test_columns_compound_not_expressions(local_table: Table, sqlite_dialect: Sq
         "(([char_string_column] != 'hi') OR ([datetime_column] <= '1998-01-01 00:00:00'))"
         " AND (([datetime_column] < '1998-01-01 00:00:00') AND ([float_column] > 10))",
     )
+
+
+def test_columns_in_list_values(local_table: Table, sqlite_dialect: Sqlite) -> None:
+    column = local_table.columns[3]
+
+    assert _check_clause(sqlite_dialect, column.is_in_list(()), "1 = 0")
+    assert _check_clause(sqlite_dialect, ~column.is_in_list(()), "1 = 1")
+    assert _check_clause(sqlite_dialect, column.is_not_in_list(()), "1 = 1")
+    assert _check_clause(sqlite_dialect, ~column.is_not_in_list(()), "1 = 0")
+
+    # An iterator is read once, however often the SQL is written.
+    clause = column.is_in_list(iter((9, 14)))
+
+    for _ in range(2):
+        assert _check_clause(sqlite_dialect, clause, "[integer_column] IN ( 9, 14 )")
+        assert _check_clause(sqlite_dialect, ~clause, "[integer_column] NOT IN ( 9, 14 )")

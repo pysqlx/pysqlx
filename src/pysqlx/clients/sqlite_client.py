@@ -2,14 +2,16 @@
 
 import sqlite3
 from collections.abc import Sequence
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import date, datetime, time
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Self
+from uuid import UUID
 
 from .._compat import override
 from ..exceptions import ConnectionFailedError, InvalidArgumentError
 from ..logger import logger
+from ..structures import Column, DecimalColumn
 from .client import Client
 
 _disk_driver = "disk"
@@ -33,13 +35,33 @@ def _convert_parameter(value: Any) -> Any:
     if isinstance(value, datetime):
         return value.isoformat(" ")
 
-    if isinstance(value, date):
+    if isinstance(value, (date, time)):
         return value.isoformat()
 
     if isinstance(value, Decimal):
+        return _get_decimal_text(value)
+
+    if isinstance(value, UUID):
         return str(value)
 
     return value
+
+
+def _get_decimal_text(value: Decimal) -> str:
+    """Write a decimal number, without the exponent of a large whole number.
+
+    SQLite reads text with an exponent as a floating point number, while it
+    keeps whole numbers of up to 18 digits.
+    """
+    if value.is_finite() and "E+" in str(value) and value.adjusted() < 19:
+        return format(value, "f")
+
+    return str(value)
+
+
+def _is_short_number(value: Decimal) -> bool:
+    """Check that a number is one which SQLite surely keeps, without asking it."""
+    return len(value.as_tuple().digits) <= 15 and -300 < value.adjusted() < 15
 
 
 def _get_connection(
@@ -76,9 +98,11 @@ def _get_connection(
 class SqliteClient(Client):
     """Client for a SQLite database, using the ``sqlite3`` module.
 
-    Dates, dates with a time and decimal numbers are stored as text, and
-    booleans as integers. They are converted back when they are read from a
-    column of the matching type.
+    Dates, times, dates with a time, UUIDs and JSON are stored as text,
+    booleans as integers, and decimal numbers as integers or floating point
+    numbers. They are converted back when they are read from a column of the
+    matching type. Storing a decimal number which SQLite would round raises
+    :py:class:`~pysqlx.exceptions.InvalidArgumentError`.
 
     :param directory_path: the directory of the database file. Without it,
         the database is kept in memory.
@@ -151,6 +175,34 @@ class SqliteClient(Client):
     @override
     def _convert_parameters(self, parameters: Sequence[Any]) -> Sequence[Any]:
         return [_convert_parameter(value) for value in parameters]
+
+    @override
+    def _check_stored_value(self, value: Any, column: Column) -> None:
+        if not isinstance(column, DecimalColumn) or not isinstance(value, (Decimal, str)):
+            return
+
+        try:
+            number = Decimal(value)
+        except InvalidOperation:
+            # Not a number, which SQLite stores as text.
+            return
+
+        if not number.is_finite() or _is_short_number(number):
+            return
+
+        # Whether a longer number is kept depends on its value, so ask SQLite.
+        text = value if isinstance(value, str) else _get_decimal_text(value)
+        (stored,) = self._connection.execute("SELECT CAST(? AS NUMERIC)", (text,)).fetchone()
+
+        # A column stores a whole number as an integer, which shows more of
+        # the digits of the floating point number than a cast does.
+        if isinstance(stored, float) and stored.is_integer() and abs(stored) < 2**63:
+            stored = int(stored)
+
+        if Decimal(str(stored)) != number:
+            raise InvalidArgumentError(
+                f'value of column "{column.column_name}" has more digits than SQLite can store'
+            )
 
     @override
     def _begin_transaction(self) -> None:

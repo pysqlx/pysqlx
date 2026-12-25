@@ -10,7 +10,7 @@ from ..exceptions import InvalidArgumentError
 from ..structures import Clause, Column, Table
 from .query import Query
 from .select import Select
-from .utility import check_cols, check_order_by_cols
+from .utility import check_clause, check_cols, check_order_by_cols
 
 if TYPE_CHECKING:
     from ..clients.client import Client
@@ -29,7 +29,9 @@ class Union(Query):
         order
     :param descend_by: the columns of the first table to sort by in descending
         order
-    :param condition: the condition which the rows satisfy
+    :param condition: the condition which the rows of every table satisfy. It
+        uses the columns read from the first table, which stand for the
+        columns at the same positions of the other tables.
     :raises InvalidArgumentError: if an argument is invalid
     """
 
@@ -75,6 +77,9 @@ class Union(Query):
 
             resolved_columns_list.append(columns)
 
+        if len({len(columns) for columns in resolved_columns_list}) > 1:
+            raise InvalidArgumentError("columns_list with different numbers of columns")
+
         if ascend_by and not check_cols(ascend_by, resolved_columns_list[0]):
             raise InvalidArgumentError("invalid ascend_by")
 
@@ -83,6 +88,10 @@ class Union(Query):
 
         if not check_order_by_cols(ascend_by, descend_by):
             raise InvalidArgumentError("invalid ascend_by and descend_by")
+
+        if condition is not None:
+            # The columns are replaced by those of the other tables.
+            check_clause(condition, resolved_columns_list[0], "condition", is_exact=True)
 
         if not isinstance(is_all, bool):
             raise InvalidArgumentError(f'invalid is_all "{is_all}"')

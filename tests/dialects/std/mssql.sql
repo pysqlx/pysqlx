@@ -22,6 +22,12 @@ CREATE TABLE [orders] (
 PRIMARY KEY ([id], [line]),
 FOREIGN KEY ([customer_id]) REFERENCES [shop].[sales].[customers] ([id])
 )
+-- create_table_types
+CREATE TABLE [events] (
+[starts] time DEFAULT '08:30:00',
+[key] uniqueidentifier NOT NULL,
+[data] nvarchar(max) COLLATE Latin1_General_BIN2 NOT NULL
+)
 -- create_database
 CREATE DATABASE [shop]
 -- create_schema
@@ -39,14 +45,16 @@ DROP INDEX [by name] ON [shop].[sales].[customers]
 -- exists_table
 if exists (
     SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
-    AND TABLE_NAME='customers')
+    AND TABLE_NAME='customers'
+    AND TABLE_SCHEMA='sales')
     SELECT 1 AS result;
 else
     SELECT 0 AS result;
 -- exists_plain_table
 if exists (
     SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
-    AND TABLE_NAME='orders')
+    AND TABLE_NAME='orders'
+    AND TABLE_SCHEMA=SCHEMA_NAME())
     SELECT 1 AS result;
 else
     SELECT 0 AS result;
@@ -94,9 +102,9 @@ UPDATE [orders]
 SET [total]=?
 WHERE [id] = ?
 -- delete
-DELETE FROM [orders] WHERE (([full name] = 'O''Brien') AND ([created] > '2024-01-02T03:04:05.000')) OR (([code] NOT IN ( 'a', 'b' )) AND ([id] NOT BETWEEN 1 AND 9))
+DELETE FROM [shop].[sales].[customers] WHERE (([full name] = 'O''Brien') AND ([created] > '2024-01-02T03:04:05.000')) OR (([code] NOT IN ( 'a', 'b' )) AND ([id] NOT BETWEEN 1 AND 9))
 -- delete ["O'Brien", datetime.datetime(2024, 1, 2, 3, 4, 5), 'a', 'b', 1, 9]
-DELETE FROM [orders] WHERE (([full name] = ?) AND ([created] > ?)) OR (([code] NOT IN ( ?, ? )) AND ([id] NOT BETWEEN ? AND ?))
+DELETE FROM [shop].[sales].[customers] WHERE (([full name] = ?) AND ([created] > ?)) OR (([code] NOT IN ( ?, ? )) AND ([id] NOT BETWEEN ? AND ?))
 -- select
 SELECT [id],
 [line],
@@ -112,6 +120,22 @@ SELECT [id],
 SELECT [id] FROM [shop].[sales].[customers] WHERE ((((((([full name] LIKE 'a%') AND ([code] IS NULL)) AND ([created] != '2024-01-02')) AND ([code] <= [full name])) AND ([id] >= 1.5)) AND ([full name] < 1)) AND ([code] = 0x01ff)) AND ([full name] = NULL)
 -- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
 SELECT [id] FROM [shop].[sales].[customers] WHERE ((((((([full name] LIKE ?) AND ([code] IS NULL)) AND ([created] != ?)) AND ([code] <= [full name])) AND ([id] >= ?)) AND ([full name] < ?)) AND ([code] = ?)) AND ([full name] = ?)
+-- select_empty_lists
+SELECT [total] FROM [orders] WHERE (1 = 0) OR ((1 = 1) AND ([total] > 1))
+-- select_empty_lists [1]
+SELECT [total] FROM [orders] WHERE (1 = 0) OR ((1 = 1) AND ([total] > ?))
+-- select_time
+SELECT [starts] FROM [events] WHERE [starts] BETWEEN '08:30:00' AND '17:00:00.250000'
+-- select_time [datetime.time(8, 30), datetime.time(17, 0, 0, 250000)]
+SELECT [starts] FROM [events] WHERE [starts] BETWEEN ? AND ?
+-- select_uuid
+SELECT [key] FROM [events] WHERE [key] = '12345678-1234-5678-1234-567812345678'
+-- select_uuid [UUID('12345678-1234-5678-1234-567812345678')]
+SELECT [key] FROM [events] WHERE [key] = ?
+-- select_json
+SELECT [data] FROM [events] WHERE ([data] = '{"a":[1,null],"b":"it''s"}') OR ([data] IN ( '"x"', '5' ))
+-- select_json ['{"a":[1,null],"b":"it\'s"}', '"x"', '5']
+SELECT [data] FROM [events] WHERE ([data] = ?) OR ([data] IN ( ?, ? ))
 -- select_top
 SELECT TOP (5) [total] FROM [orders]
 -- select_sorted
@@ -144,6 +168,14 @@ SUM([total]) FROM [orders] WHERE [total] > 1 GROUP BY [customer_id] HAVING ((SUM
 -- select_having [1, 10, 2, 1, 5]
 SELECT [customer_id],
 SUM([total]) FROM [orders] WHERE [total] > ? GROUP BY [customer_id] HAVING ((SUM([total]) >= ?) AND (COUNT(*) != ?)) AND (AVG([total]) BETWEEN ? AND ?) ORDER BY [customer_id] ASC
+-- select_sorted_by_aggregate
+SELECT [customer_id] FROM [orders] GROUP BY [customer_id] ORDER BY COUNT(*) ASC,
+[customer_id] ASC,
+SUM([total]) DESC OFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY
+-- select_join_sorted_by_aggregate
+SELECT TOP (3) [shop].[sales].[customers].[full name],
+MAX([o 2].[total]) FROM [orders] INNER JOIN [shop].[sales].[customers] ON [orders].[customer_id] = [shop].[sales].[customers].[id] INNER JOIN [orders] [o 2] ON [orders].[customer_id] = [o 2].[customer_id] GROUP BY [shop].[sales].[customers].[full name] ORDER BY MAX([o 2].[total]) DESC,
+[shop].[sales].[customers].[full name] DESC
 -- select_alias
 SELECT [orders].[id],
 [o 2].[id] FROM [orders] INNER JOIN [orders] [o 2] ON ([orders].[customer_id] = [o 2].[customer_id]) AND ([orders].[total] < [o 2].[total])
@@ -157,7 +189,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL
+COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL, NULL
 FROM information_schema.columns c
 WHERE c.table_name = 'customers'
 AND c.table_schema = 'sales'
@@ -170,7 +202,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL
+COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL, NULL
 FROM information_schema.columns c
 WHERE c.table_name = 'orders'
 AND c.table_schema = SCHEMA_NAME()
@@ -199,6 +231,34 @@ SELECT [customer_id] FROM [orders] WHERE [total] > ?
 ) [orders]
 ORDER BY
 [id] DESC
+-- union_condition
+SELECT [id],
+[code] FROM (
+SELECT [id],
+[code] FROM [shop].[sales].[customers] WHERE [full name] = 'a'
+) [customers] WHERE ([id] > 2) AND ([code] != 'b')
+UNION
+SELECT [customer_id],
+[line] FROM (
+SELECT [customer_id],
+[line] FROM [orders] WHERE [total] > 1
+) [orders] WHERE ([customer_id] > 2) AND ([line] != 'b')
+ORDER BY
+[id] ASC
+-- union_condition ['a', 2, 'b', 1, 2, 'b']
+SELECT [id],
+[code] FROM (
+SELECT [id],
+[code] FROM [shop].[sales].[customers] WHERE [full name] = ?
+) [customers] WHERE ([id] > ?) AND ([code] != ?)
+UNION
+SELECT [customer_id],
+[line] FROM (
+SELECT [customer_id],
+[line] FROM [orders] WHERE [total] > ?
+) [orders] WHERE ([customer_id] > ?) AND ([line] != ?)
+ORDER BY
+[id] ASC
 -- foreign keys of orders
 SELECT fk.name, pc.name,
 CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE SCHEMA_NAME(rt.schema_id) END,
@@ -213,6 +273,15 @@ JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
 WHERE fk.parent_object_id = OBJECT_ID('[orders]')
 ORDER BY fk.name, fkc.constraint_column_id
+-- indexes of orders
+SELECT i.name, c.name, i.is_unique
+FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE i.object_id = OBJECT_ID('[orders]') AND i.type IN (1, 2)
+AND i.is_primary_key = 0 AND i.has_filter = 0
+AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0
+ORDER BY i.name, ic.key_ordinal
 -- foreign keys of customers
 SELECT fk.name, pc.name,
 CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE SCHEMA_NAME(rt.schema_id) END,
@@ -227,3 +296,12 @@ JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
 WHERE fk.parent_object_id = OBJECT_ID('[shop].[sales].[customers]')
 ORDER BY fk.name, fkc.constraint_column_id
+-- indexes of customers
+SELECT i.name, c.name, i.is_unique
+FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE i.object_id = OBJECT_ID('[shop].[sales].[customers]') AND i.type IN (1, 2)
+AND i.is_primary_key = 0 AND i.has_filter = 0
+AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0
+ORDER BY i.name, ic.key_ordinal

@@ -9,7 +9,7 @@ from .._compat import override
 from ..exceptions import InvalidArgumentError
 from ..structures import Clause, Column, Table
 from .query import Query
-from .utility import check_cols
+from .utility import check_clause, check_cols
 
 if TYPE_CHECKING:
     from ..clients.client import Client
@@ -25,7 +25,7 @@ class Update(Query):
     :param columns: the columns to change. All columns of the table by
         default.
     :param condition: the condition which the changed rows satisfy
-    :raises InvalidArgumentError: if the columns are invalid
+    :raises InvalidArgumentError: if the columns or the condition are invalid
     """
 
     def __init__(
@@ -42,6 +42,8 @@ class Update(Query):
 
         if not check_cols(columns, table.columns):
             raise InvalidArgumentError("invalid columns")
+
+        check_clause(condition, table.columns, "condition")
 
         self.__table = table
         self.__columns = columns

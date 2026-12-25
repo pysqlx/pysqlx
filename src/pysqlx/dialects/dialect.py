@@ -37,9 +37,13 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
+    JsonValue,
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from ..structures.columntypes.logicalclause import (
     And,
@@ -190,13 +194,17 @@ class Dialect(ABC):
         return self.get_literal_string(str(val))
 
     def _get_datetime_string(self, val: datetime) -> str:
-        return val.isoformat(sep=" ", timespec="seconds")
+        return val.isoformat(sep=" ")
 
     def _get_boolean_string(self, val: bool) -> str:
         return "1" if val else "0"
 
     def _get_binary_string(self, val: bytes) -> str:
         return "X'" + val.hex() + "'"
+
+    def _get_json_string(self, text_string: str) -> str:
+        """Get the SQL which a JSON column is compared with, from that of its text."""
+        return text_string
 
     def _convert_value(
         self,
@@ -209,6 +217,9 @@ class Dialect(ABC):
 
         if isinstance(val, (Column, Aggregate)):
             return self.get_select_item_string(val, is_qualified)
+
+        if isinstance(val, JsonValue):
+            return self._get_json_string(self._convert_value(val.text, parameters, is_qualified))
 
         if parameters is None:
             return self.get_literal_string(val)
@@ -325,6 +336,30 @@ class Dialect(ABC):
     @abstractmethod
     def get_TextColumn_declaration(self, column: TextColumn) -> str:
         """Get the declaration of a text column.
+
+        :param column: the column
+        :returns: the declaration used when creating the table
+        """
+
+    @abstractmethod
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        """Get the declaration of a time column.
+
+        :param column: the column
+        :returns: the declaration used when creating the table
+        """
+
+    @abstractmethod
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        """Get the declaration of a UUID column.
+
+        :param column: the column
+        :returns: the declaration used when creating the table
+        """
+
+    @abstractmethod
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        """Get the declaration of a JSON column.
 
         :param column: the column
         :returns: the declaration used when creating the table
@@ -462,6 +497,10 @@ class Dialect(ABC):
         :param is_qualified: whether to qualify the columns with their table
         :returns: the SQL of the clause
         """
+        # An empty list is not valid SQL.
+        if not clause.val_list:
+            return "1 = 0"
+
         return " ".join(
             (
                 self._convert_value(clause.column, parameters, is_qualified),
@@ -638,6 +677,10 @@ class Dialect(ABC):
         :param is_qualified: whether to qualify the columns with their table
         :returns: the SQL of the clause
         """
+        # An empty list is not valid SQL.
+        if not clause.val_list:
+            return "1 = 1"
+
         return " ".join(
             (
                 self._convert_value(clause.column, parameters, is_qualified),
@@ -947,6 +990,20 @@ class Dialect(ABC):
         :returns: the SQL statement
         """
 
+    @abstractmethod
+    def get_indexes_string(self, table: Table) -> str:
+        """Get the SQL which reads the indexes of a table.
+
+        Each row holds the name of an index, one of its columns, or null when
+        it indexes something else than a whole column, and whether the index
+        is unique. The rows of an index follow each other, in the order of its
+        columns. The index of the primary key is left out, and so are the
+        indexes which :py:class:`~pysqlx.structures.Index` cannot describe.
+
+        :param table: the table
+        :returns: the SQL statement
+        """
+
     def get_reference_table(
         self,
         table: Table,
@@ -973,6 +1030,7 @@ class Dialect(ABC):
         schema_string: str,
         identity_string: str,
         type_string: str = "NULL",
+        unicode_string: str = "NULL",
     ) -> str:
         """Get the SQL which reads the columns of a table from the information schema."""
         return f"""SELECT c.column_name, c.data_type, c.character_maximum_length,
@@ -982,7 +1040,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-{identity_string}, {type_string}
+{identity_string}, {type_string}, {unicode_string}
 FROM information_schema.columns c
 WHERE c.table_name = {self.get_literal_string(table.table_name)}
 AND c.table_schema = {schema_string}
@@ -1021,6 +1079,7 @@ ORDER BY c.ordinal_position"""
             key_count,
             is_identity,
             column_type,
+            is_unicode,
         ) in rows:
             arguments = self._get_reflected_type(
                 str(data_type).lower(),
@@ -1028,6 +1087,9 @@ ORDER BY c.ordinal_position"""
                 precision,
                 None if column_type is None else str(column_type).lower(),
             )
+
+            if is_unicode is not None:
+                arguments["is_unicode"] = bool(is_unicode)
 
             self._append_reflected_column(
                 table,
@@ -1090,6 +1152,12 @@ ORDER BY c.ordinal_position"""
             table.append_datetime_column(**common)
         elif kind == "date":
             table.append_date_column(**common)
+        elif kind == "json":
+            table.append_json_column(**common)
+        elif kind == "uuid":
+            table.append_uuid_column(**common)
+        elif kind == "time":
+            table.append_time_column(**common)
         elif kind == "boolean":
             table.append_boolean_column(**common)
         elif kind == "decimal":
@@ -1134,18 +1202,20 @@ ORDER BY c.ordinal_position"""
 
     def _get_order_by_strings(
         self,
-        ascend_by: Sequence[Column] | None,
-        descend_by: Sequence[Column] | None,
+        ascend_by: Sequence[Column | Aggregate] | None,
+        descend_by: Sequence[Column | Aggregate] | None,
         is_qualified: bool,
     ) -> list[str]:
         order_ar = []
 
         if ascend_by:
-            order_ar += [self.get_column_qualifier(col, is_qualified) + " ASC" for col in ascend_by]
+            order_ar += [
+                self.get_select_item_string(item, is_qualified) + " ASC" for item in ascend_by
+            ]
 
         if descend_by:
             order_ar += [
-                self.get_column_qualifier(col, is_qualified) + " DESC" for col in descend_by
+                self.get_select_item_string(item, is_qualified) + " DESC" for item in descend_by
             ]
 
         return order_ar
@@ -1261,25 +1331,27 @@ ORDER BY c.ordinal_position"""
             conditions. Without it, the values are written into the SQL.
         :returns: the SQL statement
         """
-        union_str = ("\nUNION{}\n".format(" ALL" if query.is_all else "")).join(
-            [
-                " ".join(
-                    [
-                        "SELECT",
-                        ",\n".join(self.get_column_qualifier(col) for col in columns),
-                        "FROM",
-                        "(\n" + self.get_query_string(select, parameters) + "\n)",
-                        self.quote_identifier(table.table_name),
-                    ]
-                )
-                for columns, select, table in zip(
-                    query.columns_list, query.query_list, query.table_list, strict=True
-                )
-            ]
-        ) + "\n"
+        select_ar = []
 
-        if query.condition:
-            union_str += "WHERE\n" + self.get_clause_string(query.condition, parameters)
+        for columns, select, table in zip(
+            query.columns_list, query.query_list, query.table_list, strict=True
+        ):
+            sql_ar = [
+                "SELECT",
+                ",\n".join(self.get_column_qualifier(col) for col in columns),
+                "FROM",
+                "(\n" + self.get_query_string(select, parameters) + "\n)",
+                self.quote_identifier(table.table_name),
+            ]
+
+            if query.condition:
+                # The condition uses the columns of the first table.
+                condition = query.condition.replace_columns(query.columns_list[0], columns)
+                sql_ar += ["WHERE", self.get_clause_string(condition, parameters)]
+
+            select_ar.append(" ".join(sql_ar))
+
+        union_str = ("\nUNION{}\n".format(" ALL" if query.is_all else "")).join(select_ar) + "\n"
 
         order_ar = self._get_order_by_strings(query.ascend_by, query.descend_by, False)
 

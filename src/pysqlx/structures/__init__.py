@@ -12,7 +12,11 @@ from .columntypes import (
     DecimalColumn,
     FloatColumn,
     IntegerColumn,
+    JsonColumn,
+    JsonValue,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .database import Database
 from .foreign_key import ForeignKey
@@ -37,9 +41,13 @@ __all__ = [
     "ForeignKey",
     "Index",
     "IntegerColumn",
+    "JsonColumn",
+    "JsonValue",
     "Join",
     "Schema",
     "Structure",
     "Table",
     "TextColumn",
+    "TimeColumn",
+    "UuidColumn",
 ]

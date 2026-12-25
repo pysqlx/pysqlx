@@ -104,6 +104,11 @@ class PostgreSqlClient(Client):
         self._set_dialect(dialect_name)
 
     @override
+    def _load_json(self, value: Any) -> Any:
+        # psycopg reads JSON itself.
+        return value
+
+    @override
     def _begin_transaction(self) -> None:
         self._connection.autocommit = False
 

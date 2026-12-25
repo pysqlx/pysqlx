@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ..column import Column
 
 
 class Clause(ABC):
@@ -33,3 +39,61 @@ class Clause(ABC):
 
         :returns: a clause which holds exactly when this one does not
         """
+
+    def get_columns(self) -> list[Column]:
+        """Find the columns which the clause uses.
+
+        They include the columns of the aggregates, of the values and of the
+        clauses which this one combines.
+
+        :returns: the columns, with repetitions
+        """
+        from ..aggregate import Aggregate
+        from ..column import Column
+
+        columns: list[Column] = []
+
+        # The operands of a clause are its attributes. The values of a list
+        # are kept in a tuple.
+        for operand in vars(self).values():
+            for item in operand if isinstance(operand, tuple) else (operand,):
+                if isinstance(item, Clause):
+                    columns += item.get_columns()
+                elif isinstance(item, Column):
+                    columns.append(item)
+                elif isinstance(item, Aggregate) and item.column is not None:
+                    columns.append(item.column)
+
+        return columns
+
+    def replace_columns(self, columns: Sequence[Column], new_columns: Sequence[Column]) -> Clause:
+        """Create a copy of the clause which uses other columns.
+
+        :param columns: the columns to replace
+        :param new_columns: the columns to use instead, in the same order
+        :returns: the copy, in which any other column is kept
+        """
+        from ..aggregate import Aggregate
+        from ..column import Column
+
+        def replace(item: Any) -> Any:
+            if isinstance(item, tuple):
+                return tuple(replace(val) for val in item)
+
+            if isinstance(item, Clause):
+                return item.replace_columns(columns, new_columns)
+
+            if isinstance(item, Aggregate) and item.column is not None:
+                return Aggregate(function_name=item.function_name, column=replace(item.column))
+
+            if isinstance(item, Column):
+                for column, new_column in zip(columns, new_columns, strict=True):
+                    if column is item:
+                        return new_column
+
+            return item
+
+        clause = copy.copy(self)
+        vars(clause).update({key: replace(val) for key, val in vars(self).items()})
+
+        return clause

@@ -69,6 +69,15 @@ order in which they appear in the table. Each method returns the new column.
    * - ``append_date_column()``
      - :py:class:`~datetime.date` values
      -
+   * - ``append_time_column()``
+     - :py:class:`~datetime.time` values
+     -
+   * - ``append_uuid_column()``
+     - :py:class:`~uuid.UUID` values
+     -
+   * - ``append_json_column()``
+     - JSON: dictionaries, lists, strings, numbers and booleans
+     -
    * - ``append_binary_column()``
      - :py:class:`bytes` of unlimited size
      -
@@ -96,6 +105,36 @@ quotes: ``default_value="'new'"``.
     total = orders.append_decimal_column(column_name="total", precision=10, scale=2)
 
 The columns of a table are available as ``orders.columns``.
+
+JSON
+~~~~
+
+The values of a JSON column are ordinary Python values, which are written as
+JSON when they are stored and read back as what they were:
+
+.. code-block:: python
+
+    settings = Table(table_name="settings")
+    user = settings.append_integer_column(column_name="user", is_primary_key=True)
+    options = settings.append_json_column(column_name="options")
+
+    client.create(settings).execute()
+    client.insert(settings).execute(parameters=(1, {"theme": "dark", "sizes": [1, 2]}))
+
+    print(client.select(settings, condition=options == {"sizes": [1, 2], "theme": "dark"}).execute())
+    # ((1, {'sizes': [1, 2], 'theme': 'dark'}),)
+
+``None`` is a null value of the database, not the ``null`` of JSON, which can
+only be used inside a dictionary or a list. A value which JSON cannot hold,
+such as a set or a date, raises
+:py:class:`~pysqlx.exceptions.InvalidArgumentError`.
+
+A JSON column can be compared with a whole value, using ``==``, ``!=``,
+``is_in_list()`` and ``is_not_in_list()``. The order of the keys does not
+matter. Other conditions depend on the database.
+
+On MySQL, the default value of a JSON column needs parentheses:
+``default_value="('{}')"``. The other databases accept them too.
 
 Foreign keys
 ------------
@@ -160,6 +199,50 @@ the tables they refer to:
 
     print(foreign_key.reference_table.table_name)
     # customers
+
+The indexes of the table are read too, except the one of the primary key.
+Reading a table and creating it elsewhere does not create its indexes: create
+each of them after the table.
+
+.. code-block:: python
+
+    for index in orders.indexes:
+        print(index.index_name, [col.column_name for col in index.columns], index.is_unique)
+    # orders_by_customer ['customer_id'] False
+
+An index is only read if :py:class:`~pysqlx.structures.Index` can describe it:
+
+* An index on an expression, on the first characters of a column, or on some
+  of the rows only is left out, and so are special kinds, such as full-text
+  and spatial indexes, the indexes of PostgreSQL which are not B-trees, and
+  the columnstore indexes of SQL Server.
+* The sort direction of the columns, and columns which an index only includes,
+  are not kept.
+* The index of a ``UNIQUE`` constraint is read like a unique index. Most
+  databases do not allow to drop it on its own.
+  SQLite names it ``sqlite_autoindex_...``, which is reserved: give an index
+  of its columns another name to create it elsewhere.
+* MySQL creates an index for a foreign key, which is read as well.
+
+``is_unicode`` tells whether a column can hold Unicode characters, which is
+not always the value the column was described with:
+
+* SQLite and SQL Server have different types, such as ``nvarchar`` and
+  ``varchar``, so the value of a string column is kept. SQLite has a single
+  type for text of unlimited size, which is read as not Unicode.
+* MySQL has one type and a character set for each column. The value is true
+  for the character sets of Unicode, such as ``utf8mb4``, which is the default.
+* PostgreSQL has one type and an encoding for the whole database. The value is
+  true for every column of a database whose encoding is UTF-8, the default.
+
+Two types are stored as text where the database has no type of its own, so
+``reflect()`` reads their columns as something else, whose values are strings:
+
+* a UUID column on MySQL is a ``char(36)``, and read as a character string
+  column of size 36
+* a JSON column on SQL Server is an ``nvarchar(max)``, and read as a Unicode
+  text column. The same holds for MariaDB, where ``json`` is another name for
+  ``longtext``.
 
 A column whose type the package does not know raises
 :py:class:`~pysqlx.exceptions.UnsupportedOperationError`.

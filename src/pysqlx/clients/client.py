@@ -1,14 +1,17 @@
 """Interface of the clients."""
 
+import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from itertools import zip_longest
 from pathlib import Path
 from time import perf_counter
 from types import TracebackType
 from typing import Any, Self
+from uuid import UUID
 
 from ..dialects import Dialect, MsSql, MySql, PostgreSql, Sqlite
 from ..exceptions import (
@@ -44,10 +47,15 @@ from ..structures import (
     DateColumn,
     DatetimeColumn,
     DecimalColumn,
+    Index,
     Join,
+    JsonColumn,
+    JsonValue,
     Schema,
     Structure,
     Table,
+    TimeColumn,
+    UuidColumn,
 )
 
 _dialect_types: dict[str, Callable[[], Dialect]] = {
@@ -71,7 +79,26 @@ def _find_column(table: Table, column_name: str) -> Column:
     raise PysqlxError(f'column "{column_name}" is not in table "{table.table_name}"')
 
 
-def _convert_result_value(value: Any, item: Column | Aggregate) -> Any:
+def _convert_query_values(query: Query, values: Sequence[Any]) -> Sequence[Any]:
+    """Write the values which a query stores in JSON columns as JSON."""
+    if not isinstance(query, (Insert, Update)):
+        return values
+
+    if not any(isinstance(column, JsonColumn) for column in query.columns):
+        return values
+
+    # A wrong number of values is left to the database to reject.
+    return [
+        JsonValue(value).text if isinstance(column, JsonColumn) and value is not None else value
+        for value, column in zip_longest(values, query.columns[: len(values)])
+    ]
+
+
+def _convert_result_value(
+    value: Any,
+    item: Column | Aggregate,
+    load_json: Callable[[Any], Any],
+) -> Any:
     """Convert a value read from a database to the type of its column."""
     if isinstance(item, Aggregate):
         if item.column is None or item.function_name not in ("MAX", "MIN"):
@@ -87,6 +114,19 @@ def _convert_result_value(value: Any, item: Column | Aggregate) -> Any:
 
     if isinstance(item, DateColumn):
         return date.fromisoformat(value) if isinstance(value, str) else value
+
+    if isinstance(item, TimeColumn):
+        # MySQL gives a duration, which may be negative or longer than a day.
+        if isinstance(value, timedelta) and timedelta(0) <= value < timedelta(days=1):
+            return (datetime.min + value).time()
+
+        return time.fromisoformat(value) if isinstance(value, str) else value
+
+    if isinstance(item, UuidColumn):
+        return value if isinstance(value, UUID) else UUID(str(value))
+
+    if isinstance(item, JsonColumn):
+        return load_json(value)
 
     if isinstance(item, BooleanColumn):
         return bool(value)
@@ -410,6 +450,23 @@ class Client(ABC):
         """Convert the values which the library of the client cannot take."""
         return parameters
 
+    def _check_stored_value(self, value: Any, column: Column) -> None:
+        """Raise an error for a value which the database would change when storing it."""
+        return
+
+    def _get_query_values(self, query: Query, values: Sequence[Any]) -> Sequence[Any]:
+        """Check and convert the values which a query stores."""
+        if isinstance(query, (Insert, Update)):
+            # A wrong number of values is left to the database to reject.
+            for value, column in zip(values, query.columns, strict=False):
+                self._check_stored_value(value, column)
+
+        return _convert_query_values(query, values)
+
+    def _load_json(self, value: Any) -> Any:
+        """Convert what the library of the client gives for a JSON column."""
+        return json.loads(value) if isinstance(value, (str, bytes)) else value
+
     def _convert_rows(
         self,
         rows: Sequence[Sequence[Any]],
@@ -417,7 +474,8 @@ class Client(ABC):
     ) -> tuple[tuple[Any, ...], ...]:
         return tuple(
             tuple(
-                _convert_result_value(value, item) for value, item in zip(row, items, strict=True)
+                _convert_result_value(value, item, self._load_json)
+                for value, item in zip(row, items, strict=True)
             )
             for row in rows
         )
@@ -461,14 +519,20 @@ class Client(ABC):
         condition_parameters: list[Any] = []
         sql_string = self._dialect.get_query_string(query, condition_parameters)
 
-        return self._execute(sql_string, [*(parameters or ()), *condition_parameters])
+        return self._execute(
+            sql_string, [*self._get_query_values(query, parameters or ()), *condition_parameters]
+        )
 
     def _run_many(self, query: Query, parameters_list: Sequence[Sequence[Any]]) -> Any:
         condition_parameters: list[Any] = []
         sql_string = self._dialect.get_query_string(query, condition_parameters)
 
         return self._execute_many(
-            sql_string, [[*row, *condition_parameters] for row in parameters_list]
+            sql_string,
+            [
+                [*self._get_query_values(query, row), *condition_parameters]
+                for row in parameters_list
+            ],
         )
 
     def _fetch(self, query: Query, parameters: Sequence[Any] | None) -> list[Any]:
@@ -541,6 +605,7 @@ class Client(ABC):
         table = self._dialect.get_reflected_table(query, self._fetch(query, parameters))
 
         self._reflect_foreign_keys(table)
+        self._reflect_indexes(table)
 
         return table
 
@@ -581,6 +646,34 @@ class Client(ABC):
             table.append_foreign_key(
                 columns=[_find_column(table, row[1]) for row in key_rows],
                 reference_columns=reference_columns,
+            )
+
+    def _reflect_indexes(self, table: Table) -> None:
+        """Add the indexes found in the database to a table read from it."""
+        rows = self._execute(self._dialect.get_indexes_string(table)).fetchall()
+
+        logger.debug('received "%s"', rows)
+
+        indexes: dict[str, list[Sequence[Any]]] = {}
+
+        for row in rows:
+            indexes.setdefault(row[0], []).append(row)
+
+        column_names = {column.column_name for column in table.columns}
+
+        for index_name, index_rows in indexes.items():
+            if any(row[1] not in column_names for row in index_rows):
+                # The index has an expression, a part of a column, or a column
+                # which is not read, such as a generated one of SQLite.
+                continue
+
+            table.append_index(
+                Index(
+                    index_name=index_name,
+                    table=table,
+                    columns=[_find_column(table, row[1]) for row in index_rows],
+                    is_unique=bool(index_rows[0][2]),
+                )
             )
 
     def _execute_Select(
@@ -625,6 +718,7 @@ class Client(ABC):
         :param table: the table to remove rows from
         :param condition: the condition which the removed rows satisfy
         :returns: the query
+        :raises InvalidArgumentError: if the condition is invalid
         """
         return Delete(client=self, table=table, condition=condition)
 
@@ -710,8 +804,8 @@ class Client(ABC):
         table: Table,
         columns: Sequence[Column | Aggregate] | None = None,
         limit: int | None = None,
-        ascend_by: Sequence[Column] | None = None,
-        descend_by: Sequence[Column] | None = None,
+        ascend_by: Sequence[Column | Aggregate] | None = None,
+        descend_by: Sequence[Column | Aggregate] | None = None,
         condition: Clause | None = None,
         offset: int | None = None,
         group_by: Sequence[Column] | None = None,
@@ -724,8 +818,10 @@ class Client(ABC):
         :param columns: the columns and the aggregates to read. All columns
             of the table, and of the joined tables, by default.
         :param limit: the maximum number of rows to read. All rows by default.
-        :param ascend_by: the columns to sort by in ascending order
-        :param descend_by: the columns to sort by in descending order
+        :param ascend_by: the columns and the aggregates to sort by in
+            ascending order
+        :param descend_by: the columns and the aggregates to sort by in
+            descending order
         :param condition: the condition which the rows satisfy
         :param offset: the number of rows to skip before reading
         :param group_by: the columns which define the groups of rows which
@@ -800,7 +896,9 @@ class Client(ABC):
             ascending order
         :param descend_by: the columns of the first table to sort by in
             descending order
-        :param condition: the condition which the rows satisfy
+        :param condition: the condition which the rows of every table
+            satisfy. It uses the columns read from the first table, which
+            stand for the columns at the same positions of the other tables.
         :returns: the query, which gives a tuple of rows when executed
         :raises InvalidArgumentError: if an argument is invalid
         """
@@ -830,7 +928,8 @@ class Client(ABC):
         :param columns: the columns to change. All columns of the table by
             default.
         :returns: the query
-        :raises InvalidArgumentError: if the columns are invalid
+        :raises InvalidArgumentError: if the columns or the condition are
+            invalid
         """
         return Update(
             client=self,

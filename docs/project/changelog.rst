@@ -12,6 +12,62 @@ Added
 * ``is_not_between()``, ``is_not_in_list()`` and ``is_not_like()`` on
   columns, and ``is_not_between()`` on aggregates. They are the same as
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
+* ``ascend_by`` and ``descend_by`` of a select query accept aggregates, to
+  sort groups of rows, for example the customers by the sum of their orders.
+* ``append_time_column()``, a column which holds
+  :py:class:`~datetime.time` values.
+* ``append_uuid_column()``, a column which holds :py:class:`~uuid.UUID`
+  values.
+* ``append_json_column()``, a column which holds JSON, given and read as
+  dictionaries, lists, strings, numbers and booleans.
+* ``reflect()`` reads columns of these types.
+* A figure in the README.
+* ``Clause.get_columns()``, the columns which a clause uses, and
+  ``Clause.replace_columns()``, a copy of a clause which uses other columns.
+* ``reflect()`` reads the indexes of a table, into ``Table.indexes``. The
+  indexes which the package cannot describe, such as those on an expression,
+  are left out. ``Table.append_index()`` adds one by hand.
+
+Changed
+~~~~~~~
+
+* ``reflect()`` sets ``is_unicode`` on PostgreSQL and MySQL, where it was
+  always false. It is true if the encoding of the database, or the character
+  set of the column on MySQL, is one of Unicode.
+* With SQLite, storing a decimal number which has more digits than SQLite can
+  keep raises ``InvalidArgumentError``. It was rounded without an error.
+
+Fixed
+~~~~~
+
+* ``get_query_string()`` shows the microseconds of a date and time with
+  SQLite, PostgreSQL and MySQL, as in the value which is executed.
+* With SQLite, a large whole :py:class:`~decimal.Decimal` which Python writes
+  with an exponent, such as ``4.44945277768525E+17``, is stored exactly.
+* The guide describes how SQLite stores decimal numbers. It said that they
+  are stored as text.
+* The ``condition`` of a union applies to the rows of every table, not only
+  to those of the last one. It uses the columns read from the first table,
+  like the sorting, and they stand for the columns at the same positions of
+  the other tables. A condition on the columns of another table, which only
+  worked for the last one, raises ``InvalidArgumentError``: give it to the
+  select query of that table. So does a ``columns_list`` with different
+  numbers of columns.
+* ``is_in_list()`` without a value holds for no row and ``is_not_in_list()``
+  for every row. Both wrote SQL which the databases reject.
+* The values of ``is_in_list()`` and ``is_not_in_list()`` can be an iterator,
+  such as a generator. It was empty when the SQL was written a second time.
+* A ``condition``, a ``having`` or the condition of a join which uses a
+  column of a table that is not part of the query raises
+  ``InvalidArgumentError`` when the query is created. It failed in the
+  database. So does one which is not a clause, or which uses a column whose
+  table no variable holds any more.
+* On SQL Server, a Unicode character column of more than 4000 characters is
+  created as ``nvarchar(max)``. The database rejected its size.
+* On SQL Server, ``exists()`` looks for a table in its schema, or in the
+  default schema of the user when it has none, instead of in every schema.
+* On PostgreSQL, ``reflect()`` no longer mixes up foreign keys of different
+  tables which have the same name.
 
 3.0.0 (2026-11-25)
 ------------------

@@ -1,4 +1,5 @@
 import sys
+from datetime import date, time
 from types import ModuleType
 from typing import Any
 
@@ -8,7 +9,7 @@ from pysqlx.clients import ClientFactory, SqlServerClient
 from pysqlx.exceptions import ConnectionFailedError, InvalidArgumentError, MissingDependencyError
 from pysqlx.structures import Database, Schema, Table
 
-from .scenario import run_scenario
+from .scenario import describe_indexes, run_scenario
 
 
 class FakeConnection:
@@ -170,6 +171,17 @@ def test_sql_server_transaction(fake_pyodbc: Any) -> None:
     assert connection.calls == ["commit", "rollback", "close"]
 
 
+def test_sql_server_parameters(fake_pyodbc: Any) -> None:
+    client = ClientFactory.get_sql_server_client(server_address="h", user_name="u", user_pass="p")
+
+    assert client._convert_parameters((1, date(2024, 1, 2), time(8, 30, 0, 5), None)) == [
+        1,
+        date(2024, 1, 2),
+        "08:30:00.000005",
+        None,
+    ]
+
+
 def test_sql_server_scenario(sql_server_client: SqlServerClient) -> None:
     run_scenario(sql_server_client)
 
@@ -205,6 +217,13 @@ def test_sql_server_database_and_schema(sql_server_client: SqlServerClient) -> N
     assert client.exists(schema).execute() is True
     assert client.exists(table).execute() is True
 
+    # A table is looked for in its schema, or in the default one, only.
+    assert client.exists(Table(table_name="pysqlx table")).execute() is False
+    assert (
+        client.exists(Table(table_name="pysqlx table", schema=Schema(schema_name="dbo"))).execute()
+        is False
+    )
+
     client.insert(table).execute(parameters=(7,))
 
     assert client.select(table, condition=column == 7).execute() == ((7,),)
@@ -213,3 +232,26 @@ def test_sql_server_database_and_schema(sql_server_client: SqlServerClient) -> N
     client.drop(schema).execute()
 
     assert client.exists(schema).execute() is False
+
+
+def test_sql_server_indexes(sql_server_client: SqlServerClient) -> None:
+    client = sql_server_client
+
+    if client.exists(Table(table_name="pysqlx_t")).execute():
+        client._execute("DROP TABLE pysqlx_t")
+
+    for sql in (
+        "CREATE TABLE pysqlx_t (a integer PRIMARY KEY, b varchar(50), c integer,"
+        " CONSTRAINT pysqlx_constraint UNIQUE (c, a))",
+        "CREATE INDEX pysqlx_include ON pysqlx_t (b DESC) INCLUDE (c)",
+        "CREATE INDEX pysqlx_partial ON pysqlx_t (b) WHERE c > 1",
+    ):
+        client._execute(sql)
+
+    described = describe_indexes(client, "pysqlx_t")
+    client._execute("DROP TABLE pysqlx_t")
+
+    assert described == [
+        ("pysqlx_constraint", ["c", "a"], True),
+        ("pysqlx_include", ["b"], False),
+    ]

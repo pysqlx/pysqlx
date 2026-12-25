@@ -22,8 +22,21 @@ def row(
     keys: int = 0,
     identity: int = 0,
     column_type: str | None = None,
+    is_unicode: int | None = None,
 ) -> tuple[Any, ...]:
-    return (name, data_type, size, precision, scale, nullable, default, keys, identity, column_type)
+    return (
+        name,
+        data_type,
+        size,
+        precision,
+        scale,
+        nullable,
+        default,
+        keys,
+        identity,
+        column_type,
+        is_unicode,
+    )
 
 
 def test_mssql_queries() -> None:
@@ -70,6 +83,8 @@ def test_mssql_reflection() -> None:
             row("q", "numeric", precision=5, scale=0),
             row("r", "varbinary", size=-1),
             row("s", "image"),
+            row("time", "time"),
+            row("uuid", "uniqueidentifier"),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 8}, "KIR", None),
@@ -92,6 +107,8 @@ def test_mssql_reflection() -> None:
         ("DecimalColumn", "q", {"precision": 5}, "", None),
         ("BinaryColumn", "r", {}, "", None),
         ("BinaryColumn", "s", {}, "", None),
+        ("TimeColumn", "time", {}, "", None),
+        ("UuidColumn", "uuid", {}, "", None),
     ]
 
     with pytest.raises(UnsupportedOperationError):
@@ -123,3 +140,22 @@ def test_mssql_reference_table() -> None:
 
     assert dialect.get_table_qualifier(same) == "[other]"
     assert dialect.get_table_qualifier(foreign) == "[d].[s].[other]"
+
+
+def test_mssql_large_unicode_strings() -> None:
+    dialect = Dialect()
+    table = Table(table_name="t")
+
+    for size, is_fixed, is_unicode, expected in (
+        (4000, False, True, "nvarchar(4000)"),
+        (4001, False, True, "nvarchar(max)"),
+        (4001, True, True, "nvarchar(max)"),
+        (4001, False, False, "varchar(4001)"),
+    ):
+        column = table.append_char_string_column(
+            column_name=f"c{size}{is_fixed}{is_unicode}",
+            size=size,
+            is_fixed=is_fixed,
+            is_unicode=is_unicode,
+        )
+        assert expected in dialect.get_column_declaration(column)

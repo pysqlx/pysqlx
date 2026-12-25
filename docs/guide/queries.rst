@@ -183,6 +183,25 @@ selects groups afterwards.
     print(query.execute())
     # ((1, 162.0),)
 
+``ascend_by`` and ``descend_by`` accept aggregates as well, to sort the
+groups. As with columns, an aggregate to sort by does not have to be read. This
+query gives the customer with the largest sum of orders:
+
+.. code-block:: python
+
+    query = client.select(
+        orders,
+        columns=[customer_id],
+        group_by=[customer_id],
+        descend_by=[total.sum()],
+        limit=1,
+    )
+
+    print(query.execute())
+    # ((1,),)
+
+``select_distinct()`` and ``union()`` only sort by columns which they read.
+
 Joins
 -----
 
@@ -264,6 +283,23 @@ tables, one select query per table, and the columns to take from each:
 
 Duplicate rows are removed unless ``is_all=True``. The rows are sorted by
 columns of the first table.
+
+A ``condition`` applies to the rows of every table. Like the sorting, it uses
+the columns taken from the first table. Each stands for the column at the same
+position of the other tables, so this keeps the customers, and the customers
+of the orders, whose key is greater than 1:
+
+.. code-block:: python
+
+    query = client.union(
+        table_list=(customers, orders),
+        query_list=(client.select(customers), client.select(orders)),
+        columns_list=((customer_key,), (customer_id,)),
+        condition=customer_key > 1,
+    )
+
+For a condition on one of the tables only, give it to the select query of that
+table.
 
 Updating and deleting
 ---------------------

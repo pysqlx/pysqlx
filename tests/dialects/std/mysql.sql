@@ -22,6 +22,12 @@ CREATE TABLE `orders` (
 PRIMARY KEY (`id`, `line`),
 FOREIGN KEY (`customer_id`) REFERENCES `shop`.`customers` (`id`)
 )
+-- create_table_types
+CREATE TABLE `events` (
+`starts` time(6) DEFAULT '08:30:00',
+`key` char(36) NOT NULL,
+`data` json NOT NULL
+)
 -- create_database
 CREATE DATABASE `shop`
 -- create_schema
@@ -69,9 +75,9 @@ UPDATE `orders`
 SET `total`=%s
 WHERE `id` = %s
 -- delete
-DELETE FROM `orders` WHERE ((`full name` = 'O''Brien') AND (`created` > '2024-01-02 03:04:05')) OR ((`code` NOT IN ( 'a', 'b' )) AND (`id` NOT BETWEEN 1 AND 9))
+DELETE FROM `shop`.`customers` WHERE ((`full name` = 'O''Brien') AND (`created` > '2024-01-02 03:04:05')) OR ((`code` NOT IN ( 'a', 'b' )) AND (`id` NOT BETWEEN 1 AND 9))
 -- delete ["O'Brien", datetime.datetime(2024, 1, 2, 3, 4, 5), 'a', 'b', 1, 9]
-DELETE FROM `orders` WHERE ((`full name` = %s) AND (`created` > %s)) OR ((`code` NOT IN ( %s, %s )) AND (`id` NOT BETWEEN %s AND %s))
+DELETE FROM `shop`.`customers` WHERE ((`full name` = %s) AND (`created` > %s)) OR ((`code` NOT IN ( %s, %s )) AND (`id` NOT BETWEEN %s AND %s))
 -- select
 SELECT `id`,
 `line`,
@@ -87,6 +93,22 @@ SELECT `id`,
 SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE 'a%') AND (`code` IS NULL)) AND (`created` != '2024-01-02')) AND (`code` <= `full name`)) AND (`id` >= 1.5)) AND (`full name` < 1)) AND (`code` = X'01ff')) AND (`full name` = NULL)
 -- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
 SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE %s) AND (`code` IS NULL)) AND (`created` != %s)) AND (`code` <= `full name`)) AND (`id` >= %s)) AND (`full name` < %s)) AND (`code` = %s)) AND (`full name` = %s)
+-- select_empty_lists
+SELECT `total` FROM `orders` WHERE (1 = 0) OR ((1 = 1) AND (`total` > 1))
+-- select_empty_lists [1]
+SELECT `total` FROM `orders` WHERE (1 = 0) OR ((1 = 1) AND (`total` > %s))
+-- select_time
+SELECT `starts` FROM `events` WHERE `starts` BETWEEN '08:30:00' AND '17:00:00.250000'
+-- select_time [datetime.time(8, 30), datetime.time(17, 0, 0, 250000)]
+SELECT `starts` FROM `events` WHERE `starts` BETWEEN %s AND %s
+-- select_uuid
+SELECT `key` FROM `events` WHERE `key` = '12345678-1234-5678-1234-567812345678'
+-- select_uuid [UUID('12345678-1234-5678-1234-567812345678')]
+SELECT `key` FROM `events` WHERE `key` = %s
+-- select_json
+SELECT `data` FROM `events` WHERE (`data` = JSON_EXTRACT('{"a":[1,null],"b":"it''s"}', '$')) OR (`data` IN ( JSON_EXTRACT('"x"', '$'), JSON_EXTRACT('5', '$') ))
+-- select_json ['{"a":[1,null],"b":"it\'s"}', '"x"', '5']
+SELECT `data` FROM `events` WHERE (`data` = JSON_EXTRACT(%s, '$')) OR (`data` IN ( JSON_EXTRACT(%s, '$'), JSON_EXTRACT(%s, '$') ))
 -- select_top
 SELECT `total` FROM `orders` LIMIT 5
 -- select_sorted
@@ -119,6 +141,14 @@ SUM(`total`) FROM `orders` WHERE `total` > 1 GROUP BY `customer_id` HAVING ((SUM
 -- select_having [1, 10, 2, 1, 5]
 SELECT `customer_id`,
 SUM(`total`) FROM `orders` WHERE `total` > %s GROUP BY `customer_id` HAVING ((SUM(`total`) >= %s) AND (COUNT(*) != %s)) AND (AVG(`total`) BETWEEN %s AND %s) ORDER BY `customer_id` ASC
+-- select_sorted_by_aggregate
+SELECT `customer_id` FROM `orders` GROUP BY `customer_id` ORDER BY COUNT(*) ASC,
+`customer_id` ASC,
+SUM(`total`) DESC LIMIT 5 OFFSET 10
+-- select_join_sorted_by_aggregate
+SELECT `shop`.`customers`.`full name`,
+MAX(`o 2`.`total`) FROM `orders` INNER JOIN `shop`.`customers` ON `orders`.`customer_id` = `shop`.`customers`.`id` INNER JOIN `orders` `o 2` ON `orders`.`customer_id` = `o 2`.`customer_id` GROUP BY `shop`.`customers`.`full name` ORDER BY MAX(`o 2`.`total`) DESC,
+`shop`.`customers`.`full name` DESC LIMIT 3
 -- select_alias
 SELECT `orders`.`id`,
 `o 2`.`id` FROM `orders` INNER JOIN `orders` `o 2` ON (`orders`.`customer_id` = `o 2`.`customer_id`) AND (`orders`.`total` < `o 2`.`total`)
@@ -132,7 +162,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type
+CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type, c.character_set_name IN ('utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030')
 FROM information_schema.columns c
 WHERE c.table_name = 'customers'
 AND c.table_schema = 'shop'
@@ -145,7 +175,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type
+CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type, c.character_set_name IN ('utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030')
 FROM information_schema.columns c
 WHERE c.table_name = 'orders'
 AND c.table_schema = DATABASE()
@@ -174,6 +204,34 @@ SELECT `customer_id` FROM `orders` WHERE `total` > %s
 ) `orders`
 ORDER BY
 `id` DESC
+-- union_condition
+SELECT `id`,
+`code` FROM (
+SELECT `id`,
+`code` FROM `shop`.`customers` WHERE `full name` = 'a'
+) `customers` WHERE (`id` > 2) AND (`code` != 'b')
+UNION
+SELECT `customer_id`,
+`line` FROM (
+SELECT `customer_id`,
+`line` FROM `orders` WHERE `total` > 1
+) `orders` WHERE (`customer_id` > 2) AND (`line` != 'b')
+ORDER BY
+`id` ASC
+-- union_condition ['a', 2, 'b', 1, 2, 'b']
+SELECT `id`,
+`code` FROM (
+SELECT `id`,
+`code` FROM `shop`.`customers` WHERE `full name` = %s
+) `customers` WHERE (`id` > %s) AND (`code` != %s)
+UNION
+SELECT `customer_id`,
+`line` FROM (
+SELECT `customer_id`,
+`line` FROM `orders` WHERE `total` > %s
+) `orders` WHERE (`customer_id` > %s) AND (`line` != %s)
+ORDER BY
+`id` ASC
 -- foreign keys of orders
 SELECT constraint_name, column_name,
 CASE WHEN referenced_table_schema = table_schema THEN NULL ELSE referenced_table_schema END,
@@ -182,6 +240,13 @@ FROM information_schema.key_column_usage
 WHERE table_name = 'orders' AND table_schema = DATABASE()
 AND referenced_table_name IS NOT NULL
 ORDER BY constraint_name, ordinal_position
+-- indexes of orders
+SELECT index_name, CASE WHEN sub_part IS NULL THEN column_name END,
+CASE WHEN non_unique = 0 THEN 1 ELSE 0 END
+FROM information_schema.statistics
+WHERE table_name = 'orders' AND table_schema = DATABASE()
+AND index_name != 'PRIMARY' AND index_type NOT IN ('FULLTEXT', 'SPATIAL')
+ORDER BY index_name, seq_in_index
 -- foreign keys of customers
 SELECT constraint_name, column_name,
 CASE WHEN referenced_table_schema = table_schema THEN NULL ELSE referenced_table_schema END,
@@ -190,3 +255,10 @@ FROM information_schema.key_column_usage
 WHERE table_name = 'customers' AND table_schema = 'shop'
 AND referenced_table_name IS NOT NULL
 ORDER BY constraint_name, ordinal_position
+-- indexes of customers
+SELECT index_name, CASE WHEN sub_part IS NULL THEN column_name END,
+CASE WHEN non_unique = 0 THEN 1 ELSE 0 END
+FROM information_schema.statistics
+WHERE table_name = 'customers' AND table_schema = 'shop'
+AND index_name != 'PRIMARY' AND index_type NOT IN ('FULLTEXT', 'SPATIAL')
+ORDER BY index_name, seq_in_index

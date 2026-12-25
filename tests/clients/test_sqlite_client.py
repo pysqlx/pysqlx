@@ -1,14 +1,15 @@
 import csv
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from pysqlx.clients import ClientFactory, SqliteClient
 from pysqlx.exceptions import InvalidArgumentError, PysqlxError, UnsupportedOperationError
-from pysqlx.structures import Database, Schema, Table
+from pysqlx.structures import Database, Join, Schema, Table
 
-from .scenario import run_scenario
+from .scenario import describe_indexes, run_scenario
 
 parameters0 = (
     "some str",
@@ -224,6 +225,89 @@ def test_sqlite_scenario(sqlite_client: SqliteClient) -> None:
     run_scenario(sqlite_client)
 
 
+def test_sqlite_microseconds_in_query_string(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="events")
+    created = table.append_datetime_column(column_name="created")
+    value = datetime(2024, 1, 2, 3, 4, 5, 678900)
+
+    client.create(table).execute()
+    client.insert(table).execute(parameters=(value,))
+
+    query = client.select(table, condition=created == value)
+    query_string = client.get_query_string(query)
+
+    assert query.execute() == ((value,),)
+    assert "'2024-01-02 03:04:05.678900'" in query_string
+
+    # The SQL shown for reading finds the same row as the query.
+    rows = client._connection.execute(query_string).fetchall()
+    assert rows == [("2024-01-02 03:04:05.678900",)]
+
+
+def test_sqlite_decimal_digits(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="amounts")
+    amount = table.append_decimal_column(column_name="amount", precision=20, scale=3)
+    values = [
+        Decimal("999999999999.998"),
+        Decimal("999999999999.999"),
+        Decimal("-0.001"),
+        Decimal("9.500"),
+        Decimal("10"),
+    ]
+
+    client.create(table).execute()
+    client.insert(table).execute_many(parameters_list=[(value,) for value in values])
+
+    # Up to 15 significant digits, the values are kept, compared and sorted exactly.
+    rows = client.select(table, ascend_by=[amount]).execute()
+    assert rows == tuple((value,) for value in sorted(values))
+
+    for value in values:
+        assert client.select(table, condition=amount == value).execute() == ((value,),)
+
+    # A longer value is stored if SQLite keeps it, such as a whole number.
+    client.truncate(table).execute()
+    client.insert(table).execute_many(
+        parameters_list=[(Decimal("4.44945277768525E+17"),), (Decimal("123456789012345678"),)]
+    )
+
+    for value in (Decimal("4.44945277768525E+17"), Decimal("123456789012345678")):
+        assert client.select(table, condition=amount == value).execute() == ((value,),)
+
+    client.delete(table, condition=amount > Decimal("2E+17")).execute()
+
+    # A value which would be rounded is refused, and nothing is stored.
+    for refused in (
+        Decimal("12345678901234567.891"),
+        Decimal("0.1234567890123456789"),
+        Decimal("123456789012345678901"),
+        Decimal("1E-400"),
+        "12345678901234567.891",
+    ):
+        with pytest.raises(InvalidArgumentError, match='"amount" has more digits'):
+            client.insert(table).execute(parameters=(refused,))
+
+        with pytest.raises(InvalidArgumentError):
+            client.insert(table).execute_many(parameters_list=[(1,), (refused,)])
+
+        with pytest.raises(InvalidArgumentError):
+            client.update(table, condition=amount > 0).execute(parameters=(refused,))
+
+    assert client.select(table).execute() == ((Decimal("123456789012345678"),),)
+
+
+def test_sqlite_decimal_in_character_column(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="amounts")
+    table.append_char_string_column(column_name="amount")
+    client.create(table).execute()
+
+    client.insert(table).execute(parameters=(Decimal("12345678901234567.891"),))
+    assert client.select(table).execute() == (("12345678901234567.891",),)
+
+
 def test_sqlite_defaults(tmp_path: Path) -> None:
     memory_client = ClientFactory.get_sqlite_client()
 
@@ -325,3 +409,88 @@ def test_sqlite_unsupported() -> None:
 
     with pytest.raises(UnsupportedOperationError):
         client.select(table).execute_many(parameters_list=[(1,)])
+
+
+def test_sqlite_condition_of_another_object_for_the_table() -> None:
+    client = ClientFactory.get_sqlite_client()
+    table = Table("t")
+    key = table.append_integer_column("id", is_primary_key=True)
+    client.create(table).execute()
+    client.insert(table).execute_many([(1,), (2,), (3,)])
+
+    reflected = client.reflect("t").execute()
+    alias = table.alias("a")
+
+    assert client.select(reflected, condition=key == 1).execute() == ((1,),)
+    assert client.select(alias, condition=key == 1).execute() == ((1,),)
+    assert client.select_distinct(
+        reflected, columns=reflected.columns, condition=key == 1
+    ).execute() == ((1,),)
+    client.delete(reflected, key == 2).execute()
+    assert client.count_rows(table).execute() == 2
+
+    # With a join, the reflected table and the alias are two tables.
+    join = Join(alias, reflected.columns[0] == alias.columns[0])
+    assert client.select(
+        reflected, columns=reflected.columns, joins=[join], condition=key == 1
+    ).execute() == ((1,),)
+
+    with pytest.raises(InvalidArgumentError):
+        client.select(alias, joins=[Join(table.alias("b"), key == 1)])
+
+    # A union replaces the columns of its condition, so it needs its own.
+    with pytest.raises(InvalidArgumentError):
+        client.union(
+            table_list=[reflected, table],
+            query_list=[client.select(reflected), client.select(table)],
+            condition=key == 1,
+        )
+
+    other = Table("u").append_integer_column("id")
+
+    with pytest.raises(InvalidArgumentError):
+        client.select(table, condition=other == 1)
+
+
+def test_sqlite_indexes(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+
+    for sql in (
+        "CREATE TABLE pysqlx_t (a text PRIMARY KEY, b text, c integer, UNIQUE (c, a))",
+        "CREATE INDEX pysqlx_descending ON pysqlx_t (b DESC)",
+        "CREATE INDEX pysqlx_expression ON pysqlx_t (c, lower(b))",
+        "CREATE INDEX pysqlx_partial ON pysqlx_t (b) WHERE c > 1",
+    ):
+        client._execute(sql)
+
+    assert describe_indexes(client, "pysqlx_t") == [
+        ("pysqlx_descending", ["b"], False),
+        ("sqlite_autoindex_pysqlx_t_2", ["c", "a"], True),
+    ]
+
+
+def test_sqlite_index_of_generated_column(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    client._execute(
+        "CREATE TABLE pysqlx_t (a integer, b integer GENERATED ALWAYS AS (a * 2))",
+    )
+    client._execute("CREATE INDEX pysqlx_generated ON pysqlx_t (b)")
+
+    assert describe_indexes(client, "pysqlx_t") == []
+
+
+def test_sqlite_json_aggregates() -> None:
+    client = ClientFactory.get_sqlite_client()
+    table = Table("t")
+    key = table.append_integer_column("id")
+    data = table.append_json_column("data")
+    client.create(table).execute()
+    client.insert(table).execute_many([(1, "a"), (2, {"x": 1})])
+
+    for value, expected in (("a", 1), ({"x": 1}, 2)):
+        assert client.select(
+            table, columns=[key], group_by=[key], having=data.max() == value
+        ).execute() == ((expected,),)
+        assert client.select(
+            table, columns=[key], group_by=[key], having=data.min() != value
+        ).execute() == ((3 - expected,),)

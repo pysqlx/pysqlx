@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from pysqlx.dialects import Sqlite as Dialect
@@ -21,6 +23,20 @@ def test_sqlite_quoting() -> None:
     assert dialect.get_literal_string("it's") == "'it''s'"
 
 
+def test_sqlite_datetime_literals() -> None:
+    dialect = Dialect()
+    value = datetime(2024, 1, 2, 3, 4, 5)
+
+    assert dialect.get_literal_string(value) == "'2024-01-02 03:04:05'"
+    assert (
+        dialect.get_literal_string(value.replace(microsecond=60)) == "'2024-01-02 03:04:05.000060'"
+    )
+    assert (
+        dialect.get_literal_string(value.replace(tzinfo=timezone(timedelta(hours=2))))
+        == "'2024-01-02 03:04:05+02:00'"
+    )
+
+
 def test_sqlite_reflection() -> None:
     dialect = Dialect()
     sql = "CREATE TABLE t ([id] integer NOT NULL PRIMARY KEY AUTOINCREMENT)"
@@ -40,6 +56,10 @@ def test_sqlite_reflection() -> None:
             ("i", "blob", 0, None, 0, sql),
             ("j", "varchar", 0, None, 0, sql),
             ("k", "numeric", 0, None, 0, sql),
+            ("time", "time", 0, None, 0, sql),
+            ("uuid", "uuid", 0, None, 0, sql),
+            ("json", "json text", 0, None, 0, sql),
+            ("json2", "JSON", 0, None, 0, sql),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 8}, "KIR", None),
@@ -54,6 +74,10 @@ def test_sqlite_reflection() -> None:
         ("BinaryColumn", "i", {}, "", None),
         ("CharStringColumn", "j", {"size": 255, "is_fixed": False, "is_unicode": False}, "", None),
         ("DecimalColumn", "k", {"precision": 18}, "", None),
+        ("TimeColumn", "time", {}, "", None),
+        ("UuidColumn", "uuid", {}, "", None),
+        ("JsonColumn", "json", {}, "", None),
+        ("JsonColumn", "json2", {}, "", None),
     ]
 
     # Without AUTOINCREMENT in its definition, the key is not an identity.

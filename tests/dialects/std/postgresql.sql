@@ -22,6 +22,12 @@ CREATE TABLE "orders" (
 PRIMARY KEY ("id", "line"),
 FOREIGN KEY ("customer_id") REFERENCES "sales"."customers" ("id")
 )
+-- create_table_types
+CREATE TABLE "events" (
+"starts" time DEFAULT '08:30:00',
+"key" uuid NOT NULL,
+"data" jsonb NOT NULL
+)
 -- create_database
 CREATE DATABASE "shop"
 -- create_schema
@@ -69,9 +75,9 @@ UPDATE "orders"
 SET "total"=%s
 WHERE "id" = %s
 -- delete
-DELETE FROM "orders" WHERE (("full name" = 'O''Brien') AND ("created" > '2024-01-02 03:04:05')) OR (("code" NOT IN ( 'a', 'b' )) AND ("id" NOT BETWEEN 1 AND 9))
+DELETE FROM "sales"."customers" WHERE (("full name" = 'O''Brien') AND ("created" > '2024-01-02 03:04:05')) OR (("code" NOT IN ( 'a', 'b' )) AND ("id" NOT BETWEEN 1 AND 9))
 -- delete ["O'Brien", datetime.datetime(2024, 1, 2, 3, 4, 5), 'a', 'b', 1, 9]
-DELETE FROM "orders" WHERE (("full name" = %s) AND ("created" > %s)) OR (("code" NOT IN ( %s, %s )) AND ("id" NOT BETWEEN %s AND %s))
+DELETE FROM "sales"."customers" WHERE (("full name" = %s) AND ("created" > %s)) OR (("code" NOT IN ( %s, %s )) AND ("id" NOT BETWEEN %s AND %s))
 -- select
 SELECT "id",
 "line",
@@ -87,6 +93,22 @@ SELECT "id",
 SELECT "id" FROM "sales"."customers" WHERE ((((((("full name" LIKE 'a%') AND ("code" IS NULL)) AND ("created" != '2024-01-02')) AND ("code" <= "full name")) AND ("id" >= 1.5)) AND ("full name" < TRUE)) AND ("code" = '\x01ff')) AND ("full name" = NULL)
 -- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
 SELECT "id" FROM "sales"."customers" WHERE ((((((("full name" LIKE %s) AND ("code" IS NULL)) AND ("created" != %s)) AND ("code" <= "full name")) AND ("id" >= %s)) AND ("full name" < %s)) AND ("code" = %s)) AND ("full name" = %s)
+-- select_empty_lists
+SELECT "total" FROM "orders" WHERE (1 = 0) OR ((1 = 1) AND ("total" > 1))
+-- select_empty_lists [1]
+SELECT "total" FROM "orders" WHERE (1 = 0) OR ((1 = 1) AND ("total" > %s))
+-- select_time
+SELECT "starts" FROM "events" WHERE "starts" BETWEEN '08:30:00' AND '17:00:00.250000'
+-- select_time [datetime.time(8, 30), datetime.time(17, 0, 0, 250000)]
+SELECT "starts" FROM "events" WHERE "starts" BETWEEN %s AND %s
+-- select_uuid
+SELECT "key" FROM "events" WHERE "key" = '12345678-1234-5678-1234-567812345678'
+-- select_uuid [UUID('12345678-1234-5678-1234-567812345678')]
+SELECT "key" FROM "events" WHERE "key" = %s
+-- select_json
+SELECT "data" FROM "events" WHERE ("data" = '{"a":[1,null],"b":"it''s"}') OR ("data" IN ( '"x"', '5' ))
+-- select_json ['{"a":[1,null],"b":"it\'s"}', '"x"', '5']
+SELECT "data" FROM "events" WHERE ("data" = %s) OR ("data" IN ( %s, %s ))
 -- select_top
 SELECT "total" FROM "orders" LIMIT 5
 -- select_sorted
@@ -119,6 +141,14 @@ SUM("total") FROM "orders" WHERE "total" > 1 GROUP BY "customer_id" HAVING ((SUM
 -- select_having [1, 10, 2, 1, 5]
 SELECT "customer_id",
 SUM("total") FROM "orders" WHERE "total" > %s GROUP BY "customer_id" HAVING ((SUM("total") >= %s) AND (COUNT(*) != %s)) AND (AVG("total") BETWEEN %s AND %s) ORDER BY "customer_id" ASC
+-- select_sorted_by_aggregate
+SELECT "customer_id" FROM "orders" GROUP BY "customer_id" ORDER BY COUNT(*) ASC,
+"customer_id" ASC,
+SUM("total") DESC LIMIT 5 OFFSET 10
+-- select_join_sorted_by_aggregate
+SELECT "sales"."customers"."full name",
+MAX("o 2"."total") FROM "orders" INNER JOIN "sales"."customers" ON "orders"."customer_id" = "sales"."customers"."id" INNER JOIN "orders" "o 2" ON "orders"."customer_id" = "o 2"."customer_id" GROUP BY "sales"."customers"."full name" ORDER BY MAX("o 2"."total") DESC,
+"sales"."customers"."full name" DESC LIMIT 3
 -- select_alias
 SELECT "orders"."id",
 "o 2"."id" FROM "orders" INNER JOIN "orders" "o 2" ON ("orders"."customer_id" = "o 2"."customer_id") AND ("orders"."total" < "o 2"."total")
@@ -132,7 +162,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL
+CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
 FROM information_schema.columns c
 WHERE c.table_name = 'customers'
 AND c.table_schema = 'sales'
@@ -145,7 +175,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL
+CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
 FROM information_schema.columns c
 WHERE c.table_name = 'orders'
 AND c.table_schema = current_schema()
@@ -174,27 +204,85 @@ SELECT "customer_id" FROM "orders" WHERE "total" > %s
 ) "orders"
 ORDER BY
 "id" DESC
+-- union_condition
+SELECT "id",
+"code" FROM (
+SELECT "id",
+"code" FROM "sales"."customers" WHERE "full name" = 'a'
+) "customers" WHERE ("id" > 2) AND ("code" != 'b')
+UNION
+SELECT "customer_id",
+"line" FROM (
+SELECT "customer_id",
+"line" FROM "orders" WHERE "total" > 1
+) "orders" WHERE ("customer_id" > 2) AND ("line" != 'b')
+ORDER BY
+"id" ASC
+-- union_condition ['a', 2, 'b', 1, 2, 'b']
+SELECT "id",
+"code" FROM (
+SELECT "id",
+"code" FROM "sales"."customers" WHERE "full name" = %s
+) "customers" WHERE ("id" > %s) AND ("code" != %s)
+UNION
+SELECT "customer_id",
+"line" FROM (
+SELECT "customer_id",
+"line" FROM "orders" WHERE "total" > %s
+) "orders" WHERE ("customer_id" > %s) AND ("line" != %s)
+ORDER BY
+"id" ASC
 -- foreign keys of orders
-SELECT rc.constraint_name, k.column_name,
-CASE WHEN k2.table_schema = k.table_schema THEN NULL ELSE k2.table_schema END,
-k2.table_name, k2.column_name
-FROM information_schema.referential_constraints rc
-JOIN information_schema.key_column_usage k ON k.constraint_name = rc.constraint_name
-AND k.constraint_schema = rc.constraint_schema
-JOIN information_schema.key_column_usage k2 ON k2.constraint_name = rc.unique_constraint_name
-AND k2.constraint_schema = rc.unique_constraint_schema
-AND k2.ordinal_position = k.position_in_unique_constraint
-WHERE k.table_name = 'orders' AND k.table_schema = current_schema()
-ORDER BY rc.constraint_name, k.ordinal_position
+SELECT fk.conname, a.attname,
+CASE WHEN rt.relnamespace = t.relnamespace THEN NULL ELSE rn.nspname END,
+rt.relname, ra.attname
+FROM pg_constraint fk
+JOIN pg_class t ON t.oid = fk.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_class rt ON rt.oid = fk.confrelid
+JOIN pg_namespace rn ON rn.oid = rt.relnamespace
+CROSS JOIN LATERAL unnest(fk.conkey, fk.confkey) WITH ORDINALITY AS k(attnum, ref_attnum, idx)
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+JOIN pg_attribute ra ON ra.attrelid = rt.oid AND ra.attnum = k.ref_attnum
+WHERE fk.contype = 'f' AND t.relname = 'orders' AND n.nspname = current_schema()
+ORDER BY fk.conname, k.idx
+-- indexes of orders
+SELECT ic.relname, a.attname, CASE WHEN i.indisunique THEN 1 ELSE 0 END
+FROM pg_index i
+JOIN pg_class ic ON ic.oid = i.indexrelid
+JOIN pg_am am ON am.oid = ic.relam
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, idx)
+LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum AND a.attnum > 0
+WHERE t.relname = 'orders' AND n.nspname = current_schema()
+AND NOT i.indisprimary AND i.indisvalid AND i.indpred IS NULL AND am.amname = 'btree'
+AND k.idx <= i.indnkeyatts
+ORDER BY ic.relname, k.idx
 -- foreign keys of customers
-SELECT rc.constraint_name, k.column_name,
-CASE WHEN k2.table_schema = k.table_schema THEN NULL ELSE k2.table_schema END,
-k2.table_name, k2.column_name
-FROM information_schema.referential_constraints rc
-JOIN information_schema.key_column_usage k ON k.constraint_name = rc.constraint_name
-AND k.constraint_schema = rc.constraint_schema
-JOIN information_schema.key_column_usage k2 ON k2.constraint_name = rc.unique_constraint_name
-AND k2.constraint_schema = rc.unique_constraint_schema
-AND k2.ordinal_position = k.position_in_unique_constraint
-WHERE k.table_name = 'customers' AND k.table_schema = 'sales'
-ORDER BY rc.constraint_name, k.ordinal_position
+SELECT fk.conname, a.attname,
+CASE WHEN rt.relnamespace = t.relnamespace THEN NULL ELSE rn.nspname END,
+rt.relname, ra.attname
+FROM pg_constraint fk
+JOIN pg_class t ON t.oid = fk.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_class rt ON rt.oid = fk.confrelid
+JOIN pg_namespace rn ON rn.oid = rt.relnamespace
+CROSS JOIN LATERAL unnest(fk.conkey, fk.confkey) WITH ORDINALITY AS k(attnum, ref_attnum, idx)
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+JOIN pg_attribute ra ON ra.attrelid = rt.oid AND ra.attnum = k.ref_attnum
+WHERE fk.contype = 'f' AND t.relname = 'customers' AND n.nspname = 'sales'
+ORDER BY fk.conname, k.idx
+-- indexes of customers
+SELECT ic.relname, a.attname, CASE WHEN i.indisunique THEN 1 ELSE 0 END
+FROM pg_index i
+JOIN pg_class ic ON ic.oid = i.indexrelid
+JOIN pg_am am ON am.oid = ic.relam
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, idx)
+LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum AND a.attnum > 0
+WHERE t.relname = 'customers' AND n.nspname = 'sales'
+AND NOT i.indisprimary AND i.indisvalid AND i.indpred IS NULL AND am.amname = 'btree'
+AND k.idx <= i.indnkeyatts
+ORDER BY ic.relname, k.idx

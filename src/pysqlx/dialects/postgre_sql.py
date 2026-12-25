@@ -15,9 +15,12 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -110,6 +113,18 @@ class PostgreSql(Dialect):
         return self._get_declaration_string(column, type_string="text")
 
     @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time")
+
+    @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        return self._get_declaration_string(column, type_string="uuid")
+
+    @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        return self._get_declaration_string(column, type_string="jsonb")
+
+    @override
     def get_Exists_database_string(self, query: Exists, parameters: list[Any] | None = None) -> str:
         database = cast(Database, query.structure)
 
@@ -159,6 +174,8 @@ class PostgreSql(Dialect):
                 else "current_schema()"
             ),
             identity_string="CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END",
+            # The encoding belongs to the database, not to the column.
+            unicode_string="CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END",
         )
 
     @override
@@ -193,6 +210,15 @@ class PostgreSql(Dialect):
         if data_type == "date":
             return {"kind": "date"}
 
+        if data_type in ("time without time zone", "time with time zone"):
+            return {"kind": "time"}
+
+        if data_type == "uuid":
+            return {"kind": "uuid"}
+
+        if data_type in ("json", "jsonb"):
+            return {"kind": "json"}
+
         if data_type == "boolean":
             return {"kind": "boolean"}
 
@@ -213,14 +239,41 @@ class PostgreSql(Dialect):
             else "current_schema()"
         )
 
-        return f"""SELECT rc.constraint_name, k.column_name,
-CASE WHEN k2.table_schema = k.table_schema THEN NULL ELSE k2.table_schema END,
-k2.table_name, k2.column_name
-FROM information_schema.referential_constraints rc
-JOIN information_schema.key_column_usage k ON k.constraint_name = rc.constraint_name
-AND k.constraint_schema = rc.constraint_schema
-JOIN information_schema.key_column_usage k2 ON k2.constraint_name = rc.unique_constraint_name
-AND k2.constraint_schema = rc.unique_constraint_schema
-AND k2.ordinal_position = k.position_in_unique_constraint
-WHERE k.table_name = {name} AND k.table_schema = {scope}
-ORDER BY rc.constraint_name, k.ordinal_position"""
+        # The information schema only identifies a foreign key by its name, which
+        # another table may use as well.
+        return f"""SELECT fk.conname, a.attname,
+CASE WHEN rt.relnamespace = t.relnamespace THEN NULL ELSE rn.nspname END,
+rt.relname, ra.attname
+FROM pg_constraint fk
+JOIN pg_class t ON t.oid = fk.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_class rt ON rt.oid = fk.confrelid
+JOIN pg_namespace rn ON rn.oid = rt.relnamespace
+CROSS JOIN LATERAL unnest(fk.conkey, fk.confkey) WITH ORDINALITY AS k(attnum, ref_attnum, idx)
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+JOIN pg_attribute ra ON ra.attrelid = rt.oid AND ra.attnum = k.ref_attnum
+WHERE fk.contype = 'f' AND t.relname = {name} AND n.nspname = {scope}
+ORDER BY fk.conname, k.idx"""
+
+    @override
+    def get_indexes_string(self, table: Table) -> str:
+        name = self.get_literal_string(table.table_name)
+        scope = (
+            self.get_literal_string(table.schema.schema_name)
+            if table.schema
+            else "current_schema()"
+        )
+
+        # An expression has the column number 0, which no column has.
+        return f"""SELECT ic.relname, a.attname, CASE WHEN i.indisunique THEN 1 ELSE 0 END
+FROM pg_index i
+JOIN pg_class ic ON ic.oid = i.indexrelid
+JOIN pg_am am ON am.oid = ic.relam
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, idx)
+LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum AND a.attnum > 0
+WHERE t.relname = {name} AND n.nspname = {scope}
+AND NOT i.indisprimary AND i.indisvalid AND i.indpred IS NULL AND am.amname = 'btree'
+AND k.idx <= i.indnkeyatts
+ORDER BY ic.relname, k.idx"""

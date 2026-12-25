@@ -11,7 +11,11 @@ from pysqlx.structures import (
     ForeignKey,
     Index,
     Join,
+    JsonColumn,
+    JsonValue,
     Table,
+    TimeColumn,
+    UuidColumn,
 )
 
 
@@ -31,6 +35,44 @@ def test_table_new_columns() -> None:
     for precision, scale in ((0, 0), (10, -1), (2, 3)):
         with pytest.raises(InvalidArgumentError):
             table.append_decimal_column(column_name="e", precision=precision, scale=scale)
+
+
+def test_table_time_column() -> None:
+    column = Table(table_name="t").append_time_column(column_name="a", is_required=True)
+
+    assert isinstance(column, TimeColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, False)
+
+
+def test_table_uuid_column() -> None:
+    column = Table(table_name="t").append_uuid_column(column_name="a", is_primary_key=True)
+
+    assert isinstance(column, UuidColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, True)
+
+
+def test_table_json_column() -> None:
+    table = Table(table_name="t")
+    column = table.append_json_column(column_name="a", is_required=True)
+    other = table.append_json_column(column_name="b")
+
+    assert isinstance(column, JsonColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, False)
+    assert len({column, other, column}) == 2
+
+    value = (column == {"b": 1, "a": "é"}).rhs
+
+    assert isinstance(value, JsonValue)
+    assert value.text == '{"a":"é","b":1}'
+    assert repr(value) == 'JsonValue({"a":"é","b":1})'
+
+    # Null and other columns are not values of JSON.
+    assert (column == None).rhs is None  # noqa: E711
+    assert (column != other).rhs is other
+
+    for invalid in (float("nan"), {1, 2}, b"x"):
+        with pytest.raises(InvalidArgumentError):
+            column == invalid  # noqa: B015
 
 
 def test_table_invalid_columns() -> None:
@@ -157,6 +199,10 @@ def test_table_query_validation() -> None:
         {"descend_by": [foreign]},
         {"group_by": [foreign]},
         {"ascend_by": [first], "descend_by": [first]},
+        {"ascend_by": [foreign.sum()]},
+        {"descend_by": [foreign.sum()]},
+        {"ascend_by": [first.sum()], "descend_by": [first.sum()]},
+        {"ascend_by": [table.count()], "descend_by": [table.count()]},
         {"limit": -1},
         {"limit": "1"},
         {"offset": -1},
@@ -170,6 +216,21 @@ def test_table_query_validation() -> None:
     query = client.select(table, columns=[first], ascend_by=[second], descend_by=[first])
 
     assert list(query.columns) == [first]
+
+    # Different aggregates of a column, and the column itself, are different items.
+    smallest, largest = first.min(), first.max()
+    query = client.select(
+        table,
+        columns=[first],
+        group_by=[first],
+        ascend_by=[smallest, first, table.count()],
+        descend_by=[largest, second.min(), first.count()],
+    )
+
+    assert query.ascend_by is not None
+    assert query.ascend_by[0] is smallest
+    assert query.descend_by is not None
+    assert query.descend_by[0] is largest
 
     joined = client.select(table, joins=[Join(table=other, condition=first == foreign)])
 
@@ -189,6 +250,17 @@ def test_table_query_validation() -> None:
 
     with pytest.raises(InvalidArgumentError):
         client.select_distinct(table, columns=[])
+
+    # Only a select query has groups of rows to sort by an aggregate.
+    with pytest.raises(InvalidArgumentError):
+        client.select_distinct(table, columns=[first], ascend_by=[first.sum()])  # type: ignore[list-item]
+
+    with pytest.raises(InvalidArgumentError):
+        client.union(
+            table_list=(table,),
+            query_list=(client.select(table),),
+            descend_by=[first.sum()],  # type: ignore[list-item]
+        )
 
     with pytest.raises(InvalidArgumentError):
         client.union(table_list=(table,), query_list=(client.create(table),))  # type: ignore[arg-type]
@@ -265,3 +337,18 @@ def test_table_aggregate_conditions() -> None:
     assert keys(value.max().is_not_between(2, 5)) == [3]
     assert keys(~(table.count() == 1)) == [1]
     assert len({value.sum(), value.sum()}) == 2
+
+
+def test_table_indexes() -> None:
+    table = Table(table_name="t")
+    column = table.append_integer_column(column_name="a")
+    index = Index(index_name="i", table=table, columns=[column])
+
+    assert table.indexes == []
+    assert table.append_index(index) is index
+    assert table.indexes == [index]
+
+    with pytest.raises(InvalidArgumentError):
+        Table(table_name="t").append_index(index)
+
+    assert table.clear_columns().indexes == []

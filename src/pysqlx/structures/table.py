@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Iterable, Sequence
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from ..exceptions import InvalidArgumentError
 from .columntypes import (
@@ -18,12 +18,18 @@ from .columntypes import (
     DecimalColumn,
     FloatColumn,
     IntegerColumn,
+    JsonColumn,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .database import Database
 from .foreign_key import ForeignKey
 from .schema import Schema
 from .structure import Structure
+
+if TYPE_CHECKING:
+    from .index import Index
 
 
 class Table(Structure):
@@ -53,6 +59,7 @@ class Table(Structure):
 
         self.__cols: list[Column] = []
         self.__foreign_keys: list[ForeignKey] = []
+        self.__indexes: list[Index] = []
 
     @property
     def table_name(self) -> str:
@@ -108,13 +115,22 @@ class Table(Structure):
         """Foreign keys of the table, in the order in which they were added."""
         return self.__foreign_keys
 
+    @property
+    def indexes(self) -> list[Index]:
+        """Indexes added to the table, such as those which a reflect query found.
+
+        Creating the table does not create them: each is created on its own.
+        """
+        return self.__indexes
+
     def clear_columns(self) -> Self:
-        """Remove all columns and foreign keys of the table.
+        """Remove all columns, foreign keys and indexes of the table.
 
         :returns: the table itself
         """
         self.__cols = []
         self.__foreign_keys = []
+        self.__indexes = []
         return self
 
     def count(self) -> Aggregate:
@@ -147,6 +163,21 @@ class Table(Structure):
         foreign_key = ForeignKey(columns=columns, reference_columns=reference_columns)
         self.__foreign_keys.append(foreign_key)
         return foreign_key
+
+    def append_index(self, index: Index) -> Index:
+        """Add an index to the indexes of the table.
+
+        This does not create the index in the database.
+
+        :param index: the index, which must have been made for this table
+        :returns: the index
+        :raises InvalidArgumentError: if the index belongs to another table
+        """
+        if index.table is not self:
+            raise InvalidArgumentError("index belongs to another table")
+
+        self.__indexes.append(index)
+        return index
 
     def append_column(self, col_obj: Column) -> Column:
         """Add a column object to the table.
@@ -366,6 +397,81 @@ class Table(Structure):
         :returns: the new column
         """
         column = DateColumn(
+            column_name=column_name,
+            table=weakref.proxy(self),
+            default_value=default_value,
+            is_primary_key=is_primary_key,
+            is_required=is_required,
+        )
+        self.append_column(col_obj=column)
+        return column
+
+    def append_time_column(
+        self,
+        column_name: str,
+        default_value: Any = None,
+        is_primary_key: bool = False,
+        is_required: bool = False,
+    ) -> TimeColumn:
+        """Add a column which holds times of day, without a date.
+
+        :param column_name: the name of the column
+        :param default_value: the default value of the column, if any
+        :param is_primary_key: whether the column is part of the primary key
+        :param is_required: whether the column rejects null values
+        :returns: the new column
+        """
+        column = TimeColumn(
+            column_name=column_name,
+            table=weakref.proxy(self),
+            default_value=default_value,
+            is_primary_key=is_primary_key,
+            is_required=is_required,
+        )
+        self.append_column(col_obj=column)
+        return column
+
+    def append_uuid_column(
+        self,
+        column_name: str,
+        default_value: Any = None,
+        is_primary_key: bool = False,
+        is_required: bool = False,
+    ) -> UuidColumn:
+        """Add a column which holds UUIDs.
+
+        :param column_name: the name of the column
+        :param default_value: the default value of the column, if any
+        :param is_primary_key: whether the column is part of the primary key
+        :param is_required: whether the column rejects null values
+        :returns: the new column
+        """
+        column = UuidColumn(
+            column_name=column_name,
+            table=weakref.proxy(self),
+            default_value=default_value,
+            is_primary_key=is_primary_key,
+            is_required=is_required,
+        )
+        self.append_column(col_obj=column)
+        return column
+
+    def append_json_column(
+        self,
+        column_name: str,
+        default_value: Any = None,
+        is_primary_key: bool = False,
+        is_required: bool = False,
+    ) -> JsonColumn:
+        """Add a column which holds JSON documents.
+
+        :param column_name: the name of the column
+        :param default_value: the default value of the column, if any
+        :param is_primary_key: whether the column is part of the primary key
+        :param is_required: whether the column rejects null values
+        :returns: the new column
+        """
+        column = JsonColumn(
             column_name=column_name,
             table=weakref.proxy(self),
             default_value=default_value,

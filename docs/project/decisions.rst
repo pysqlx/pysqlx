@@ -57,6 +57,24 @@ A column refers to its table weakly, a foreign key strongly (2026-11-25)
    foreign key needs the other table when the SQL is written, even if no
    variable holds it any more.
 
+Indexes are not created with their table (2026-12-25)
+   ``Table.indexes`` holds the indexes which ``reflect()`` found. Creating the
+   table does not create them. The table and its indexes refer to each other,
+   which Python cleans up. ``reflect()`` leaves out an index which
+   ``Index`` cannot describe, instead of raising an error.
+
+   *Why:* an index is a structure which is created on its own, and creating
+   it twice would fail. A table can be used without knowing all its indexes,
+   unlike with a column of an unknown type.
+
+``is_unicode`` is read as what the column can hold (2026-12-25)
+   On PostgreSQL and MySQL, ``reflect()`` takes it from the encoding of the
+   database and from the character set of the column.
+
+   *Why:* these databases have a single type for both, so the value which
+   the column was described with is not stored. This one is safe when the
+   table is created in another database, where no character is lost.
+
 The base classes do the common work (2026-11-25)
    ``Dialect`` writes the SQL which the databases have in common and
    ``Client`` executes every query. A dialect or a client defines its
@@ -101,11 +119,57 @@ Names say what something is (2026-11-25)
    *Why:* the maintainer chose a clean break in a major version over a
    period with two names for everything.
 
+Types which a database lacks are stored as text (2026-12-25)
+   A UUID is a ``char(36)`` on MySQL, and JSON is an ``nvarchar(max)`` with a
+   binary collation on SQL Server. ``reflect()`` reads these columns as text.
+   JSON is written without spaces and with sorted keys.
+
+   *Why:* text can be read by other programs and in the SQL shown for
+   reading, which a UUID in ``binary(16)`` cannot. Guessing the type from
+   the size of a column would turn other text into UUIDs. One way of writing
+   JSON lets the databases which compare text find equal values, and the
+   collation keeps ``"a"`` and ``"A"`` apart.
+
 Python 3.11 or newer (2026-11-25)
    ``override``, which Python 3.12 added, comes from ``pysqlx._compat``.
 
    *Why:* supporting Python 3.11 was asked for, and a module of a few lines
    avoids a dependency on ``typing_extensions``.
+
+Only select queries sort by an aggregate (2026-12-25)
+   ``select_distinct()`` and ``union()`` raise ``InvalidArgumentError`` for an
+   aggregate in ``ascend_by`` or ``descend_by``.
+
+   *Why:* they have no ``group_by``, and the databases only let them sort by
+   what they read, which is columns.
+
+The condition of a union uses the columns of the first table (2026-12-25)
+   The ``condition`` of a union uses columns which are read from the first
+   table. In the select query of another table, each is replaced by the
+   column at the same position of ``columns_list``.
+
+   *Why:* the rows of a union have the columns of the first table, and
+   ``ascend_by`` and ``descend_by`` already name them that way. SQL matches
+   the columns of a union by position too. A condition for one table only
+   belongs in its select query.
+
+An empty list is a constant condition (2026-12-25)
+   ``is_in_list()`` without a value is written as ``1 = 0`` and
+   ``is_not_in_list()`` as ``1 = 1``.
+
+   *Why:* ``IN ()`` is not valid SQL, while a list which is computed may be
+   empty. Nothing is in an empty list, so the second holds for null values
+   too. The databases have no common literal for true and false.
+
+SQLite refuses decimal numbers which it would round (2026-12-25)
+   Storing a decimal number in a ``DecimalColumn`` raises
+   ``InvalidArgumentError`` if SQLite cannot keep all its digits.
+
+   *Why:* a column declared as ``decimal`` turns its values into integers or
+   floating point numbers, and losing digits silently is worse than an error.
+   Storing text needs a collation which other programs do not have, and
+   storing scaled integers changes what they read. Both would leave the files
+   which exist behind.
 
 How the project works
 ---------------------
@@ -230,6 +294,14 @@ SQL Server on macOS uses an Intel runner (2026-11-25)
    does not work on the Intel runner. macOS runners are scarce, so the unit
    tests only run the oldest and the newest version of Python there.
 
+Tools for the Intel runner are downloaded (2026-12-25)
+   On an Intel Mac, the scripts install Docker's client, Lima, Colima and the
+   ODBC driver from the files which their projects publish, pinned by version
+   and hash. Other Macs use Homebrew.
+
+   *Why:* Homebrew stopped building packages for Intel, and compiling them
+   took most of the time of the job. A newer version is entered by hand.
+
 The tests on macOS are optional (2026-12-16)
    They are in their own workflow, ``tests-macos.yml``, which runs for pull
    requests and daily like Tests, but is not required to merge.
@@ -252,6 +324,16 @@ Figures are generated (2026-11-25)
    ``docs/scripts/make_images.py``, for the light and for the dark theme.
 
    *Why:* they stay consistent, and need no drawing tool or dependency.
+
+The figure of the README is a PNG file drawn by Firefox (2026-12-25)
+   ``docs/scripts/make_images.py`` also writes the overview as a PNG file,
+   with Firefox if it is installed. The README shows it by its absolute
+   address on ``master``.
+
+   *Why:* PyPI shows neither SVG files nor files with a relative address.
+   The standard library cannot draw text, and a browser which many machines
+   have avoids a dependency of the project. Only who changes this figure
+   needs it.
 
 Development builds of the documentation have a plain name (2026-11-25)
    Between releases the documentation is titled "pysqlx (development

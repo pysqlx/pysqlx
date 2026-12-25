@@ -16,9 +16,12 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
+    UuidColumn,
 )
 from .dialect import Dialect
 
@@ -28,6 +31,12 @@ _int_name_dict = {
     4: "int",
     8: "bigint",
 }
+
+# The character sets which can hold every character of Unicode, or the ones of
+# its basic plane.
+_unicode_character_sets = (
+    "'utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030'"
+)
 
 
 class MySql(Dialect):
@@ -81,6 +90,11 @@ class MySql(Dialect):
         return super().get_literal_string(val)
 
     @override
+    def _get_json_string(self, text_string: str) -> str:
+        # JSON is never equal to a string. MariaDB cannot cast to JSON.
+        return f"JSON_EXTRACT({text_string}, '$')"
+
+    @override
     def _get_identity_string(self) -> str:
         return "AUTO_INCREMENT"
 
@@ -125,6 +139,19 @@ class MySql(Dialect):
     @override
     def get_TextColumn_declaration(self, column: TextColumn) -> str:
         return self._get_declaration_string(column, type_string="longtext")
+
+    @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time(6)")
+
+    @override
+    def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
+        # MySQL has no type for UUIDs, so they are stored as text.
+        return self._get_declaration_string(column, type_string="char(36)")
+
+    @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        return self._get_declaration_string(column, type_string="json")
 
     @override
     def get_Create_schema_string(self, query: Create, parameters: list[Any] | None = None) -> str:
@@ -201,6 +228,8 @@ class MySql(Dialect):
             ),
             identity_string="CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END",
             type_string="c.column_type",
+            # Null for a column which does not hold characters.
+            unicode_string=f"c.character_set_name IN ({_unicode_character_sets})",
         )
 
     @override
@@ -234,6 +263,12 @@ class MySql(Dialect):
         if data_type == "date":
             return {"kind": "date"}
 
+        if data_type == "time":
+            return {"kind": "time"}
+
+        if data_type == "json":
+            return {"kind": "json"}
+
         if data_type == "decimal":
             return {"kind": "decimal", "precision": precision}
 
@@ -255,6 +290,21 @@ FROM information_schema.key_column_usage
 WHERE table_name = {name} AND table_schema = {scope}
 AND referenced_table_name IS NOT NULL
 ORDER BY constraint_name, ordinal_position"""
+
+    @override
+    def get_indexes_string(self, table: Table) -> str:
+        name = self.get_literal_string(table.table_name)
+        database_name = self._get_database_name(table)
+        scope = self.get_literal_string(database_name) if database_name else "DATABASE()"
+
+        # An expression has no column name, and an index on the first characters
+        # of a column has a sub_part.
+        return f"""SELECT index_name, CASE WHEN sub_part IS NULL THEN column_name END,
+CASE WHEN non_unique = 0 THEN 1 ELSE 0 END
+FROM information_schema.statistics
+WHERE table_name = {name} AND table_schema = {scope}
+AND index_name != 'PRIMARY' AND index_type NOT IN ('FULLTEXT', 'SPATIAL')
+ORDER BY index_name, seq_in_index"""
 
     @override
     def get_reference_table(

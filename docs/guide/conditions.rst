@@ -40,11 +40,20 @@ Comparisons
 
 A value can be anything which the database accepts for the column: a string,
 a number, a :py:class:`~datetime.datetime`, a :py:class:`~datetime.date`, a
-:py:class:`~decimal.Decimal`, a boolean or :py:class:`bytes`. It can also be
-another column.
+:py:class:`~datetime.time`, a :py:class:`~decimal.Decimal`, a
+:py:class:`~uuid.UUID`, a boolean or :py:class:`bytes`. It can also be another
+column.
 
 To look for null values, use ``is_null()``: in SQL, nothing is equal to null,
 so ``column == None`` never holds.
+
+A list can be empty: ``is_in_list(())`` holds for no row and
+``is_not_in_list(())`` for every row.
+
+A condition can only use columns of the tables of its query, which includes
+the joined tables. A column of any other table raises
+:py:class:`~pysqlx.exceptions.InvalidArgumentError` when the query is created.
+In a query with joins, an alias of a table counts as a table of its own.
 
 Combining conditions
 --------------------

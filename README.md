@@ -10,6 +10,8 @@
 
 Work with SQL databases without writing SQL. Tables, conditions and queries are Python objects, and a client turns them into the SQL of the database it is connected to.
 
+![A query written in Python becomes a SQL statement and its parameters](https://raw.githubusercontent.com/pysqlx/pysqlx/master/docs/_static/overview-light.png)
+
 ```python
 from pysqlx import ClientFactory, Table
 

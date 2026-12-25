@@ -8,7 +8,9 @@ The servers run as Docker containers. Run it with ``make servers-up``,
     python .github/scripts/test_servers.py down
 
 ``--colima`` installs and starts Colima on macOS when Docker is not running,
-which is how the workflows get Docker on a macOS runner.
+which is how the workflows get Docker on a macOS runner. On an Intel Mac, it
+downloads the binaries which the projects publish into ``TOOLS_PATH``, as
+Homebrew has no built packages for these any more and compiles them.
 
 The addresses to give to the tests, as the environment variables which
 ``tests/conftest.py`` reads, are printed after the servers are started and
@@ -17,16 +19,34 @@ PostgreSQL and MySQL accept connections. SQL Server has its own wait, in
 """
 
 import argparse
+import os
 import platform
 import shutil
 import subprocess
+import tarfile
+import tempfile
 import time
 from dataclasses import dataclass
+from pathlib import Path
+
+from download import download
 
 PASSWORD = "pysqlx_test"
 SQL_SERVER_PASSWORD = "Pysqlx_test_1"
 TIMEOUT = 120.0
 INTERVAL = 1.0
+
+# The tools for an Intel Mac, with the hashes of the files. Lima 2.2.0 and Colima
+# 0.10.3 are a pair which is known to work; change them together.
+TOOLS_PATH = Path.home() / ".pysqlx-test-tools"
+DOCKER_URL = "https://download.docker.com/mac/static/stable/x86_64/docker-29.7.2.tgz"
+DOCKER_SHA256 = "fb1f1aa7ac7af4364165b9eadfda92e96c8ced508fca74f53079719891367438"
+LIMA_URL = (
+    "https://github.com/lima-vm/lima/releases/download/v2.2.0/lima-2.2.0-Darwin-x86_64.tar.gz"
+)
+LIMA_SHA256 = "0d6f99c19f6e4bc3c92730c4c29d929e6927f0cb0a0ba1a84383367135a8ff31"
+COLIMA_URL = "https://github.com/abiosoft/colima/releases/download/v0.10.3/colima-Darwin-x86_64"
+COLIMA_SHA256 = "3082737fe8a98afda11cba7d9a20b6e56fe80c6153464beda04bec630758770b"
 
 
 @dataclass(frozen=True)
@@ -103,12 +123,43 @@ def is_docker_running() -> bool:
     return subprocess.run(["docker", "info"], check=False, capture_output=True).returncode == 0
 
 
+def use_downloaded_tools() -> None:
+    """Let this script and the programs it starts find the downloaded tools."""
+    os.environ["PATH"] = f"{TOOLS_PATH / 'bin'}{os.pathsep}{os.environ['PATH']}"
+
+
+def download_tools() -> None:
+    """Download Docker's client, Lima and Colima for an Intel Mac."""
+    binaries = TOOLS_PATH / "bin"
+    binaries.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory() as directory:
+        archive = Path(directory) / "archive.tar.gz"
+
+        # Lima finds its other files relative to its program, so keep its layout.
+        download(LIMA_URL, LIMA_SHA256, archive)
+        with tarfile.open(archive) as files:
+            files.extractall(TOOLS_PATH, filter="data")
+
+        download(DOCKER_URL, DOCKER_SHA256, archive)
+        with tarfile.open(archive) as files:
+            files.extractall(directory, filter="data")
+        shutil.move(Path(directory) / "docker" / "docker", binaries / "docker")
+
+    download(COLIMA_URL, COLIMA_SHA256, binaries / "colima")
+    (binaries / "colima").chmod(0o755)
+
+
 def start_colima() -> None:
     """Install and start Colima, which runs Docker on macOS."""
     if platform.system() != "Darwin":
         raise SystemExit("--colima is for macOS; start Docker yourself on this system")
 
-    run("brew", "install", "docker", "colima")
+    if platform.machine() == "x86_64":
+        download_tools()
+    else:
+        run("brew", "install", "docker", "colima")
+
     run("colima", "start", "--cpu", "2", "--memory", "4")
 
 
@@ -186,6 +237,9 @@ def main() -> None:
         help="on macOS, install and start Colima when Docker is not running",
     )
     arguments = parser.parse_args()
+
+    if platform.system() == "Darwin":
+        use_downloaded_tools()
 
     if arguments.command == "up":
         up(arguments.servers or list(DEFAULT_SERVERS), arguments.colima)
