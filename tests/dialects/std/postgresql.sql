@@ -25,7 +25,8 @@ FOREIGN KEY ("customer_id") REFERENCES "sales"."customers" ("id")
 -- create_table_types
 CREATE TABLE "events" (
 "starts" time DEFAULT '08:30:00',
-"key" uuid NOT NULL
+"key" uuid NOT NULL,
+"data" jsonb NOT NULL
 )
 -- create_database
 CREATE DATABASE "shop"
@@ -100,6 +101,10 @@ SELECT "starts" FROM "events" WHERE "starts" BETWEEN %s AND %s
 SELECT "key" FROM "events" WHERE "key" = '12345678-1234-5678-1234-567812345678'
 -- select_uuid [UUID('12345678-1234-5678-1234-567812345678')]
 SELECT "key" FROM "events" WHERE "key" = %s
+-- select_json
+SELECT "data" FROM "events" WHERE ("data" = '{"a":[1,null],"b":"it''s"}') OR ("data" IN ( '"x"', '5' ))
+-- select_json ['{"a":[1,null],"b":"it\'s"}', '"x"', '5']
+SELECT "data" FROM "events" WHERE ("data" = %s) OR ("data" IN ( %s, %s ))
 -- select_top
 SELECT "total" FROM "orders" LIMIT 5
 -- select_sorted

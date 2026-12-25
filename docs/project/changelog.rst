@@ -16,6 +16,9 @@ Added
   :py:class:`~datetime.time` values.
 * ``append_uuid_column()``, a column which holds :py:class:`~uuid.UUID`
   values.
+* ``append_json_column()``, a column which holds JSON, given and read as
+  dictionaries, lists, strings, numbers and booleans.
+* ``reflect()`` reads columns of these types.
 
 3.0.0 (2026-11-25)
 ------------------

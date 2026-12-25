@@ -42,6 +42,8 @@ def test_sqlite_reflection() -> None:
             ("k", "numeric", 0, None, 0, sql),
             ("time", "time", 0, None, 0, sql),
             ("uuid", "uuid", 0, None, 0, sql),
+            ("json", "json text", 0, None, 0, sql),
+            ("json2", "JSON", 0, None, 0, sql),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 8}, "KIR", None),
@@ -58,6 +60,8 @@ def test_sqlite_reflection() -> None:
         ("DecimalColumn", "k", {"precision": 18}, "", None),
         ("TimeColumn", "time", {}, "", None),
         ("UuidColumn", "uuid", {}, "", None),
+        ("JsonColumn", "json", {}, "", None),
+        ("JsonColumn", "json2", {}, "", None),
     ]
 
     # Without AUTOINCREMENT in its definition, the key is not an identity.

@@ -63,6 +63,8 @@ def test_postgresql_reflection() -> None:
             row("n", "bytea"),
             row("time", "time without time zone"),
             row("uuid", "uuid"),
+            row("json", "jsonb"),
+            row("json2", "json"),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 4}, "KIR", None),
@@ -82,7 +84,9 @@ def test_postgresql_reflection() -> None:
         ("BinaryColumn", "n", {}, "", None),
         ("TimeColumn", "time", {}, "", None),
         ("UuidColumn", "uuid", {}, "", None),
+        ("JsonColumn", "json", {}, "", None),
+        ("JsonColumn", "json2", {}, "", None),
     ]
 
     with pytest.raises(UnsupportedOperationError):
-        reflect(dialect, [row("a", "jsonb")])
+        reflect(dialect, [row("a", "point")])

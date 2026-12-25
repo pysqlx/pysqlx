@@ -8,7 +8,15 @@ import pytest
 
 from pysqlx.clients import Client
 from pysqlx.exceptions import InvalidArgumentError, TransactionError
-from pysqlx.structures import CharStringColumn, Clause, DecimalColumn, Index, Join, Table
+from pysqlx.structures import (
+    CharStringColumn,
+    Clause,
+    DecimalColumn,
+    Index,
+    Join,
+    Table,
+    TextColumn,
+)
 
 ROWS = (
     (
@@ -40,6 +48,7 @@ ROWS = (
 def run_scenario(client: Client) -> None:
     run_time_scenario(client)
     run_uuid_scenario(client)
+    run_json_scenario(client)
 
     customers = Table(table_name="pysqlx_customers")
     customer_id = customers.append_integer_column(column_name="id", is_primary_key=True)
@@ -438,5 +447,74 @@ def run_uuid_scenario(client: Client) -> None:
     client.update(table, columns=[parent], condition=key == first).execute(parameters=(second,))
 
     assert ids(parent == second) == {first}
+
+    client.drop(table).execute()
+
+
+def run_json_scenario(client: Client) -> None:
+    table = Table(table_name="pysqlx_documents")
+    key = table.append_integer_column(column_name="id", is_primary_key=True)
+    data = table.append_json_column(column_name="data")
+
+    if client.exists(table).execute():
+        client.drop(table).execute()
+
+    client.create(table).execute()
+
+    document = {"name": 'O\'Brien \\ "é"', "tags": ["a", 1, 2.5, True, None], "empty": {}}
+    rows = (
+        (1, document),
+        (2, [1, 2]),
+        (3, "text"),
+        (4, "5"),
+        (5, 5),
+        (6, False),
+        (7, None),
+        (8, {"a": "X"}),
+        (9, {"a": "x"}),
+    )
+
+    client.insert(table).execute(parameters=rows[0])
+    client.insert(table).execute_many(parameters_list=rows[1:])
+
+    assert client.select(table, ascend_by=[key]).execute() == rows
+
+    reflected = client.reflect("pysqlx_documents").execute()
+
+    # SQL Server stores JSON as text.
+    if client.dialect_name == "mssql":
+        assert isinstance(reflected.columns[1], TextColumn)
+        assert reflected.columns[1].is_unicode is True
+    else:
+        assert type(reflected.columns[1]).__name__ == "JsonColumn"
+        assert client.select(reflected, ascend_by=[reflected.columns[0]]).execute() == rows
+
+    def ids(condition: Clause) -> list[int]:
+        query = client.select(table, columns=[key], condition=condition, ascend_by=[key])
+        return [row[0] for row in query.execute()]
+
+    # The order of the keys does not matter.
+    assert ids(data == dict(reversed(document.items()))) == [1]
+    assert ids(data == [1, 2]) == [2]
+    assert ids(data == [2, 1]) == []
+    assert ids(data == "text") == [3]
+    assert ids(data == "5") == [4]
+    assert ids(data == 5) == [5]
+    assert ids(data == False) == [6]  # noqa: E712
+    assert ids(data == {"a": "x"}) == [9]
+    assert ids(data != [1, 2]) == [1, 3, 4, 5, 6, 8, 9]
+    assert ids(data.is_in_list(([1, 2], "text"))) == [2, 3]
+    assert ids(data.is_in_list((5,))) == [5]
+    assert ids(data.is_in_list(("5", {"a": "X"}))) == [4, 8]
+    assert ids(~data.is_in_list((document, "text", {"a": "x"}))) == [2, 4, 5, 6, 8]
+    assert ids(data.is_null()) == [7]
+
+    client.update(table, columns=[data], condition=data == [1, 2]).execute(parameters=({"b": [3]},))
+
+    assert client.select(table, columns=[data], condition=key == 2).execute() == (({"b": [3]},),)
+
+    client.update(table, columns=[data], condition=key == 2).execute(parameters=(None,))
+
+    assert ids(data.is_null()) == [2, 7]
 
     client.drop(table).execute()

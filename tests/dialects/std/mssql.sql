@@ -25,7 +25,8 @@ FOREIGN KEY ([customer_id]) REFERENCES [shop].[sales].[customers] ([id])
 -- create_table_types
 CREATE TABLE [events] (
 [starts] time DEFAULT '08:30:00',
-[key] uniqueidentifier NOT NULL
+[key] uniqueidentifier NOT NULL,
+[data] nvarchar(max) COLLATE Latin1_General_BIN2 NOT NULL
 )
 -- create_database
 CREATE DATABASE [shop]
@@ -125,6 +126,10 @@ SELECT [starts] FROM [events] WHERE [starts] BETWEEN ? AND ?
 SELECT [key] FROM [events] WHERE [key] = '12345678-1234-5678-1234-567812345678'
 -- select_uuid [UUID('12345678-1234-5678-1234-567812345678')]
 SELECT [key] FROM [events] WHERE [key] = ?
+-- select_json
+SELECT [data] FROM [events] WHERE ([data] = '{"a":[1,null],"b":"it''s"}') OR ([data] IN ( '"x"', '5' ))
+-- select_json ['{"a":[1,null],"b":"it\'s"}', '"x"', '5']
+SELECT [data] FROM [events] WHERE ([data] = ?) OR ([data] IN ( ?, ? ))
 -- select_top
 SELECT TOP (5) [total] FROM [orders]
 -- select_sorted

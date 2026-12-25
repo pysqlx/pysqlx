@@ -17,6 +17,7 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Schema,
     Table,
     TextColumn,
@@ -133,6 +134,13 @@ class MsSql(Dialect):
     @override
     def get_UuidColumn_declaration(self, column: UuidColumn) -> str:
         return self._get_declaration_string(column, type_string="uniqueidentifier")
+
+    @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        # JSON is stored as text, whose upper and lower case letters differ.
+        return self._get_declaration_string(
+            column, type_string="nvarchar(max) COLLATE Latin1_General_BIN2"
+        )
 
     @override
     def get_Drop_index_string(self, query: Drop, parameters: list[Any] | None = None) -> str:

@@ -17,6 +17,7 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Table,
     TextColumn,
     TimeColumn,
@@ -127,6 +128,11 @@ class Sqlite(Dialect):
         return self._get_declaration_string(column, type_string="uuid")
 
     @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        # A type with "text" in its name keeps SQLite from storing "1" as a number.
+        return self._get_declaration_string(column, type_string="json text")
+
+    @override
     def get_Create_database_string(self, query: Create, parameters: list[Any] | None = None) -> str:
         raise UnsupportedOperationError("database creation is not supported in SQLite")
 
@@ -213,6 +219,8 @@ FROM pragma_table_info({name}) p ORDER BY p.cid"""
                 arguments = {"kind": "time"}
             elif type_name == "uuid":
                 arguments = {"kind": "uuid"}
+            elif type_name in ("json", "json text"):
+                arguments = {"kind": "json"}
             elif type_name in ("boolean", "bool"):
                 arguments = {"kind": "boolean"}
             elif type_name in ("decimal", "numeric"):

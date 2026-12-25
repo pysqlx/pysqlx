@@ -62,10 +62,12 @@ Columns
    DecimalColumn
    FloatColumn
    IntegerColumn
+   JsonColumn
    TextColumn
    TimeColumn
    UuidColumn
    Aggregate
+   JsonValue
 
 Conditions
 ----------

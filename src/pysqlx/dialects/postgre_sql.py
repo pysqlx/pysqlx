@@ -15,6 +15,7 @@ from ..structures import (
     FloatColumn,
     Index,
     IntegerColumn,
+    JsonColumn,
     Schema,
     Table,
     TextColumn,
@@ -120,6 +121,10 @@ class PostgreSql(Dialect):
         return self._get_declaration_string(column, type_string="uuid")
 
     @override
+    def get_JsonColumn_declaration(self, column: JsonColumn) -> str:
+        return self._get_declaration_string(column, type_string="jsonb")
+
+    @override
     def get_Exists_database_string(self, query: Exists, parameters: list[Any] | None = None) -> str:
         database = cast(Database, query.structure)
 
@@ -208,6 +213,9 @@ class PostgreSql(Dialect):
 
         if data_type == "uuid":
             return {"kind": "uuid"}
+
+        if data_type in ("json", "jsonb"):
+            return {"kind": "json"}
 
         if data_type == "boolean":
             return {"kind": "boolean"}
