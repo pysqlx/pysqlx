@@ -74,9 +74,22 @@ for example to save a database kept in memory:
     memory_client.backup_to(disk_client)
 
 SQLite has no types for dates, decimal numbers and booleans. The client
-stores dates and decimal numbers as text and booleans as integers, and
-converts them back when they are read from a column of the matching type.
-Decimal numbers are compared and added up as floating point numbers.
+stores dates as text and booleans as integers, and converts them back when
+they are read from a column of the matching type.
+
+SQLite stores decimal numbers as integers or as floating point numbers,
+whatever the ``precision`` and ``scale`` of the column. This has limits:
+
+* Up to 15 significant digits, a number is read back with the same value,
+  and compared and sorted correctly. The zeros at its end are lost: ``1.50``
+  is read as ``1.5``.
+* A number with more digits is rounded when it is stored, without an error.
+* ``sum()`` and ``avg()`` compute with floating point numbers and return
+  one, or an integer if ``sum()`` only adds up integers.
+
+To keep every digit, store the numbers in a character column, which is
+compared and sorted as text, or store an amount as an integer number of its
+smallest unit, such as cents, which is exact up to 18 digits.
 
 Foreign keys are enforced.
 

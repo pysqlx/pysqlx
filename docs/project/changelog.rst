@@ -18,6 +18,8 @@ Fixed
 
 * With SQLite, ``get_query_string()`` shows the microseconds of a date and
   time, in the format in which the client stores it.
+* The guide describes how SQLite stores decimal numbers, which are rounded
+  beyond 15 significant digits. It said that they are stored as text.
 
 3.0.0 (2026-11-25)
 ------------------
