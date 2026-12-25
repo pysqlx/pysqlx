@@ -253,6 +253,16 @@ Figures are generated (2026-11-25)
 
    *Why:* they stay consistent, and need no drawing tool or dependency.
 
+The figure of the README is a PNG file drawn by Firefox (2026-12-25)
+   ``docs/scripts/make_images.py`` also writes the overview as a PNG file,
+   with Firefox if it is installed. The README shows it by its absolute
+   address on ``master``.
+
+   *Why:* PyPI shows neither SVG files nor files with a relative address.
+   The standard library cannot draw text, and a browser which many machines
+   have avoids a dependency of the project. Only who changes this figure
+   needs it.
+
 Development builds of the documentation have a plain name (2026-11-25)
    Between releases the documentation is titled "pysqlx (development
    version)", not with the version derived from git.

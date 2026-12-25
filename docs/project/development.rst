@@ -238,7 +238,8 @@ the interface of the library updates, in the same pull request:
 
 * the guide page of the feature in ``docs/guide``, including its examples
 * the figures, which ``docs/scripts/make_images.py`` writes to
-  ``docs/_static`` for the light and for the dark theme
+  ``docs/_static`` for the light and for the dark theme. The PNG file of the
+  README is only written if Firefox is installed.
 * the "Unreleased" section of ``docs/project/changelog.rst``
 * ``README.md`` when the change affects what a first-time reader should know
 

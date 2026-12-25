@@ -2,11 +2,17 @@
 
 Every figure is written twice to ``docs/_static``, for the light and for the
 dark theme of the documentation. Run it with ``make docs-images``.
+
+The figure of the README is also written as a PNG file, as PyPI does not show
+SVG files. This needs Firefox, and is skipped if it is not installed.
 """
 
+import shutil
+import subprocess
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 STATIC_DIR = Path(__file__).parent.parent / "_static"
 
@@ -373,12 +379,75 @@ FIGURES = {
 }
 
 
+README_FIGURE = "overview"
+
+
+def save_png(figure: Figure, svg_path: Path, scale: int = 2, margin: int = 12) -> Path | None:
+    """Write a PNG file of a figure on a white background, drawn by Firefox.
+
+    :param figure: the figure
+    :param svg_path: the SVG file of the figure
+    :param scale: the number of pixels for each unit of the figure
+    :param margin: the space around the figure
+    :returns: the path of the PNG file, or ``None`` without Firefox
+    """
+    firefox = shutil.which("firefox")
+
+    if firefox is None:
+        return None
+
+    path = svg_path.with_suffix(".png")
+    width, height = figure.width * scale, figure.height * scale
+    space = margin * scale
+
+    with TemporaryDirectory() as directory:
+        # An own profile, so that a running Firefox is left alone.
+        profile = Path(directory) / "profile"
+        profile.mkdir()
+
+        page = Path(directory) / "page.html"
+        page.write_text(
+            f'<!DOCTYPE html><body style="margin: {space}px; background: white">'
+            f'<img src="{svg_path.resolve().as_uri()}" width="{width}" height="{height}" '
+            f'style="display: block">',
+            encoding="utf-8",
+        )
+
+        subprocess.run(
+            [
+                firefox,
+                "--headless",
+                "--no-remote",
+                "--profile",
+                str(profile),
+                f"--window-size={width + 2 * space},{height + 2 * space}",
+                "--screenshot",
+                str(path),
+                page.as_uri(),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=120,
+        )
+
+    return path
+
+
 def main() -> None:
-    """Write every figure for every theme."""
+    """Write every figure for every theme, and the PNG file of the README."""
     for name, make in FIGURES.items():
         for theme in THEMES:
-            path = make(theme).save(name)
+            figure = make(theme)
+            path = figure.save(name)
             print(f"wrote {path.relative_to(STATIC_DIR.parent.parent)}")
+
+            if name == README_FIGURE and theme.name == "light":
+                png_path = save_png(figure, path)
+
+                if png_path is None:
+                    print("skipped the PNG file of the README, which needs Firefox")
+                else:
+                    print(f"wrote {png_path.relative_to(STATIC_DIR.parent.parent)}")
 
 
 if __name__ == "__main__":

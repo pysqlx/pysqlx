@@ -84,6 +84,5 @@ Features
 Project
 -------
 
-* A figure in the README, which needs a PNG as PyPI does not show SVG.
 * Tests of the PostgreSQL and MySQL clients on Windows and macOS, if their
   libraries ever behave differently there.
