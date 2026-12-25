@@ -183,6 +183,25 @@ selects groups afterwards.
     print(query.execute())
     # ((1, 162.0),)
 
+``ascend_by`` and ``descend_by`` accept aggregates as well, to sort the
+groups. As with columns, an aggregate to sort by does not have to be read. This
+query gives the customer with the largest sum of orders:
+
+.. code-block:: python
+
+    query = client.select(
+        orders,
+        columns=[customer_id],
+        group_by=[customer_id],
+        descend_by=[total.sum()],
+        limit=1,
+    )
+
+    print(query.execute())
+    # ((1,),)
+
+``select_distinct()`` and ``union()`` only sort by columns which they read.
+
 Joins
 -----
 

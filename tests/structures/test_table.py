@@ -157,6 +157,10 @@ def test_table_query_validation() -> None:
         {"descend_by": [foreign]},
         {"group_by": [foreign]},
         {"ascend_by": [first], "descend_by": [first]},
+        {"ascend_by": [foreign.sum()]},
+        {"descend_by": [foreign.sum()]},
+        {"ascend_by": [first.sum()], "descend_by": [first.sum()]},
+        {"ascend_by": [table.count()], "descend_by": [table.count()]},
         {"limit": -1},
         {"limit": "1"},
         {"offset": -1},
@@ -170,6 +174,21 @@ def test_table_query_validation() -> None:
     query = client.select(table, columns=[first], ascend_by=[second], descend_by=[first])
 
     assert list(query.columns) == [first]
+
+    # Different aggregates of a column, and the column itself, are different items.
+    smallest, largest = first.min(), first.max()
+    query = client.select(
+        table,
+        columns=[first],
+        group_by=[first],
+        ascend_by=[smallest, first, table.count()],
+        descend_by=[largest, second.min(), first.count()],
+    )
+
+    assert query.ascend_by is not None
+    assert query.ascend_by[0] is smallest
+    assert query.descend_by is not None
+    assert query.descend_by[0] is largest
 
     joined = client.select(table, joins=[Join(table=other, condition=first == foreign)])
 
@@ -189,6 +208,17 @@ def test_table_query_validation() -> None:
 
     with pytest.raises(InvalidArgumentError):
         client.select_distinct(table, columns=[])
+
+    # Only a select query has groups of rows to sort by an aggregate.
+    with pytest.raises(InvalidArgumentError):
+        client.select_distinct(table, columns=[first], ascend_by=[first.sum()])  # type: ignore[list-item]
+
+    with pytest.raises(InvalidArgumentError):
+        client.union(
+            table_list=(table,),
+            query_list=(client.select(table),),
+            descend_by=[first.sum()],  # type: ignore[list-item]
+        )
 
     with pytest.raises(InvalidArgumentError):
         client.union(table_list=(table,), query_list=(client.create(table),))  # type: ignore[arg-type]

@@ -59,8 +59,6 @@ Known defects
 Features
 --------
 
-* Sort by an aggregate, for example the customers by the sum of their
-  orders.
 * Read the indexes of a table with ``reflect()``.
 * Keep the Unicode flag of character columns in ``reflect()`` on PostgreSQL
   and MySQL.

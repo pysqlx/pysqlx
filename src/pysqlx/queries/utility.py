@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 
-from ..structures import Column
+from ..structures import Aggregate, Column
 
 
 def has_col(col: Column, cols_all: Iterable[Column]) -> bool:
@@ -28,17 +28,53 @@ def check_cols(cols: Iterable[Column], cols_all: Sequence[Column]) -> bool:
     return all(has_col(col, cols_all) for col in cols)
 
 
-def check_order_by_cols(
-    cols0: Sequence[Column] | None,
-    cols1: Sequence[Column] | None,
+def check_order_by_items(
+    items: Iterable[Column | Aggregate],
+    cols_all: Sequence[Column],
 ) -> bool:
-    """Check that no column is used for both sorting directions.
+    """Check that columns, and the columns of aggregates, are among the allowed ones.
 
-    :param cols0: the columns to sort by in ascending order
-    :param cols1: the columns to sort by in descending order
-    :returns: whether the two sets of columns have no column in common
+    :param items: the columns and the aggregates to check
+    :param cols_all: the allowed columns
+    :returns: whether every item is an allowed column, or an aggregate which
+        counts rows or is computed from an allowed column
+    """
+    return all(
+        item.column is None or has_col(item.column, cols_all)
+        if isinstance(item, Aggregate)
+        else has_col(item, cols_all)
+        for item in items
+    )
+
+
+def is_same_item(item0: Column | Aggregate, item1: Column | Aggregate) -> bool:
+    """Check that two columns or aggregates stand for the same value.
+
+    Every call of a method such as ``total.sum()`` creates another aggregate,
+    so aggregates are compared by their function and their column.
+
+    :param item0: the first column or aggregate
+    :param item1: the second column or aggregate
+    :returns: whether both are the same column, or the same function of the
+        same column
+    """
+    if isinstance(item0, Aggregate) and isinstance(item1, Aggregate):
+        return item0.function_name == item1.function_name and item0.column is item1.column
+
+    return item0 is item1
+
+
+def check_order_by_cols(
+    cols0: Sequence[Column | Aggregate] | None,
+    cols1: Sequence[Column | Aggregate] | None,
+) -> bool:
+    """Check that no column or aggregate is used for both sorting directions.
+
+    :param cols0: the columns and the aggregates to sort by in ascending order
+    :param cols1: the columns and the aggregates to sort by in descending order
+    :returns: whether the two have no column and no aggregate in common
     """
     if not cols0 or not cols1:
         return True
 
-    return not any(has_col(col, cols1) for col in cols0)
+    return not any(is_same_item(col0, col1) for col0 in cols0 for col1 in cols1)

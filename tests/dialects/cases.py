@@ -134,6 +134,26 @@ def build_cases() -> dict[str, Callable[[], Query]]:
             having=(total.sum() >= 10) & (orders.count() != 2) & total.avg().is_between(1, 5),
             ascend_by=[order_customer],
         ),
+        "select_sorted_by_aggregate": lambda: client.select(
+            orders,
+            columns=[order_customer],
+            group_by=[order_customer],
+            ascend_by=[orders.count(), order_customer],
+            descend_by=[total.sum()],
+            limit=5,
+            offset=10,
+        ),
+        "select_join_sorted_by_aggregate": lambda: client.select(
+            orders,
+            columns=[name, other.columns[3].max()],
+            joins=[
+                Join(table=customers, condition=order_customer == customer_id),
+                Join(table=other, condition=order_customer == other.columns[2]),
+            ],
+            group_by=[name],
+            descend_by=[other.columns[3].max(), name],
+            limit=3,
+        ),
         "select_alias": lambda: client.select(
             orders,
             columns=[order_id, other.columns[0]],
