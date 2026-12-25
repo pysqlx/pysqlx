@@ -4,7 +4,8 @@ Run it with ``make odbc-driver``. It is used by the workflows, and works on a
 development machine as well:
 
 * Linux (Debian, Ubuntu): installs ``msodbcsql18`` with ``apt-get``
-* macOS: installs ``msodbcsql18`` with Homebrew
+* macOS: installs ``msodbcsql18`` with Homebrew, or on an Intel Mac from the
+  archive of Microsoft, as Homebrew would compile OpenSSL for it
 * Windows: does nothing, as the driver comes with the system or with SQL Server
 """
 
@@ -12,7 +13,11 @@ import os
 import platform
 import shutil
 import subprocess
+import tarfile
+import tempfile
 from pathlib import Path
+
+from download import download
 
 DRIVER_NAME = "ODBC Driver 18 for SQL Server"
 PACKAGE_NAME = "msodbcsql18"
@@ -22,6 +27,19 @@ KEY_PATH = "/usr/share/keyrings/microsoft-prod.gpg"
 SOURCE_PATH = "/etc/apt/sources.list.d/mssql-release.list"
 TAP_NAME = "microsoft/mssql-release"
 TAP_URL = "https://github.com/Microsoft/homebrew-mssql-release"
+
+# The archive for an Intel Mac, with the hash which the formula of Microsoft gives.
+DRIVER_VERSION = "18.7.2.1"
+DRIVER_URL = (
+    "https://download.microsoft.com/download/e8d4ab88-5329-404e-8dfc-0b747233dd65/"
+    f"msodbcsql18-{DRIVER_VERSION}-amd64.tar.gz"
+)
+DRIVER_SHA256 = "d88744cb5362d09a65dd382b8a3925df5043b9446e99e54e8202e44633091e4c"
+DRIVER_FILES = (
+    "lib/libmsodbcsql.18.dylib",
+    "share/msodbcsql18/resources/en_US/msodbcsqlr18.rll",
+)
+INTEL_PREFIX = Path("/usr/local")
 
 
 def run(
@@ -114,8 +132,45 @@ def install_on_linux() -> None:
         raise SystemExit(f"could not install {PACKAGE_NAME}")
 
 
+def install_from_archive() -> None:
+    """Install the driver on an Intel Mac which has unixODBC and OpenSSL 3.
+
+    The driver looks for its resources, and for OpenSSL, in fixed places below
+    ``/usr/local``. Installing it accepts its license, as with Homebrew.
+    """
+    openssl = INTEL_PREFIX / "opt" / "openssl"
+
+    # Homebrew only makes this link for the version it calls "openssl", now 4.
+    if not openssl.exists():
+        openssl.unlink(missing_ok=True)
+        openssl.symlink_to("openssl@3")
+
+    with tempfile.TemporaryDirectory() as directory:
+        archive = Path(directory) / "driver.tar.gz"
+        download(DRIVER_URL, DRIVER_SHA256, archive)
+
+        with tarfile.open(archive) as files:
+            files.extractall(directory, filter="data")
+
+        source = Path(directory) / f"msodbcsql-{DRIVER_VERSION}"
+
+        for name in DRIVER_FILES:
+            (INTEL_PREFIX / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / name, INTEL_PREFIX / name)
+
+        run("odbcinst", "-i", "-d", "-f", str(source / "odbcinst.ini"))
+
+
 def install_on_macos() -> None:
-    """Install the driver with Homebrew."""
+    """Install the driver from its archive on an Intel Mac, or with Homebrew."""
+    if (
+        platform.machine() == "x86_64"
+        and shutil.which("odbcinst") is not None
+        and (INTEL_PREFIX / "opt" / "openssl@3").exists()
+    ):
+        install_from_archive()
+        return
+
     run("brew", "tap", TAP_NAME, TAP_URL)
 
     # Homebrew does not load formulae of a tap which was not trusted. Versions
