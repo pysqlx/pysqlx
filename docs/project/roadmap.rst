@@ -52,7 +52,7 @@ Known defects
   up two foreign keys of different tables which have the same name.
 * **Decimal numbers on SQLite.** They are stored as text and compared as
   floating point numbers, so large or precise values lose digits.
-* **Dates in the SQL shown for reading.** With SQLite,
+* **Dates in the SQL shown for reading.** With PostgreSQL and MySQL,
   ``get_query_string()`` shows a date and time without its microseconds,
   while the value which is executed keeps them.
 

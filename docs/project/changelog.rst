@@ -13,6 +13,12 @@ Added
   columns, and ``is_not_between()`` on aggregates. They are the same as
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
 
+Fixed
+~~~~~
+
+* With SQLite, ``get_query_string()`` shows the microseconds of a date and
+  time, in the format in which the client stores it.
+
 3.0.0 (2026-11-25)
 ------------------
 

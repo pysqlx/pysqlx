@@ -1,6 +1,7 @@
 """SQLite dialect."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, cast
 
 from .._compat import override
@@ -36,6 +37,11 @@ class Sqlite(Dialect):
     @override
     def quote_identifier(self, name: str) -> str:
         return "[" + name.replace("]", "]]") + "]"
+
+    @override
+    def _get_datetime_string(self, val: datetime) -> str:
+        # The format in which the client stores the value.
+        return val.isoformat(sep=" ")
 
     @override
     def get_table_qualifier(self, table: Table) -> str:

@@ -224,6 +224,26 @@ def test_sqlite_scenario(sqlite_client: SqliteClient) -> None:
     run_scenario(sqlite_client)
 
 
+def test_sqlite_microseconds_in_query_string(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="events")
+    created = table.append_datetime_column(column_name="created")
+    value = datetime(2024, 1, 2, 3, 4, 5, 678900)
+
+    client.create(table).execute()
+    client.insert(table).execute(parameters=(value,))
+
+    query = client.select(table, condition=created == value)
+    query_string = client.get_query_string(query)
+
+    assert query.execute() == ((value,),)
+    assert "'2024-01-02 03:04:05.678900'" in query_string
+
+    # The SQL shown for reading finds the same row as the query.
+    rows = client._connection.execute(query_string).fetchall()
+    assert rows == [("2024-01-02 03:04:05.678900",)]
+
+
 def test_sqlite_defaults(tmp_path: Path) -> None:
     memory_client = ClientFactory.get_sqlite_client()
 
