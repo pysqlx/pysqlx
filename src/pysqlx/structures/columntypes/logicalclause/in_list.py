@@ -16,14 +16,15 @@ class InList(Clause):
     """Clause which holds when a column is one of a list of values.
 
     :param column: the column to test
-    :param val_list: the values to compare the column with
+    :param val_list: the values to compare the column with. Without a value,
+        the clause holds for no row.
     """
 
     def __init__(self, column: Column, val_list: Iterable[Any]) -> None:
         super().__init__()
 
         self.__column = column
-        self.__val_list = val_list
+        self.__val_list = tuple(val_list)
 
     @property
     def column(self) -> Column:
@@ -31,7 +32,7 @@ class InList(Clause):
         return self.__column
 
     @property
-    def val_list(self) -> Iterable[Any]:
+    def val_list(self) -> tuple[Any, ...]:
         """Values to compare the column with."""
         return self.__val_list
 

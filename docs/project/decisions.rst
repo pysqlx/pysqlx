@@ -114,6 +114,24 @@ Only select queries sort by an aggregate (2026-12-25)
    *Why:* they have no ``group_by``, and the databases only let them sort by
    what they read, which is columns.
 
+The condition of a union uses the columns of the first table (2026-12-25)
+   The ``condition`` of a union uses columns which are read from the first
+   table. In the select query of another table, each is replaced by the
+   column at the same position of ``columns_list``.
+
+   *Why:* the rows of a union have the columns of the first table, and
+   ``ascend_by`` and ``descend_by`` already name them that way. SQL matches
+   the columns of a union by position too. A condition for one table only
+   belongs in its select query.
+
+An empty list is a constant condition (2026-12-25)
+   ``is_in_list()`` without a value is written as ``1 = 0`` and
+   ``is_not_in_list()`` as ``1 = 1``.
+
+   *Why:* ``IN ()`` is not valid SQL, while a list which is computed may be
+   empty. Nothing is in an empty list, so the second holds for null values
+   too. The databases have no common literal for true and false.
+
 How the project works
 ---------------------
 

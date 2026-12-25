@@ -135,6 +135,12 @@ def run_scenario(client: Client) -> None:
     assert sorted_ids(customer_id.is_in_list((1, 3))) == [1, 3]
     assert sorted_ids(~customer_id.is_in_list((1, 3))) == [2]
     assert sorted_ids(customer_id.is_not_in_list((1, 3))) == [2]
+    assert sorted_ids(customer_id.is_in_list(())) == []
+    assert sorted_ids(~customer_id.is_in_list(())) == [1, 2, 3]
+    assert sorted_ids(joined.is_not_in_list(())) == [1, 2, 3]
+    assert sorted_ids(joined.is_not_in_list(()) & (customer_id > 1)) == [2, 3]
+    assert sorted_ids(customer_id.is_in_list(()) | (customer_id == 1)) == [1]
+    assert sorted_ids(customer_id.is_in_list(number for number in (1, 3))) == [1, 3]
     assert sorted_ids(customer_id.is_between(2, 3)) == [2, 3]
     assert sorted_ids(customer_id.is_not_between(2, 3)) == [1]
     assert sorted_ids(balance > Decimal("5")) == [1, 3]
@@ -286,6 +292,22 @@ def run_scenario(client: Client) -> None:
         columns_list=((customer_id,), (order_customer,)),
         ascend_by=[customer_id],
     ).execute() == ((1,), (2,), (3,))
+
+    # The condition of a union applies to every table.
+    assert client.union(
+        table_list=(customers, orders),
+        query_list=(
+            client.select(customers, columns=[customer_id], condition=customer_id > 1),
+            client.select(orders, columns=[order_customer], condition=total < 15),
+        ),
+        columns_list=((customer_id,), (order_customer,)),
+        is_all=True,
+        descend_by=[customer_id],
+        condition=customer_id.is_in_list((1, 2)),
+    ).execute() == ((2,), (2,), (1,))
+
+    with pytest.raises(InvalidArgumentError):
+        client.delete(customers, condition=total > 1)
 
     # Indexes.
     index = Index(index_name="pysqlx_customers_name", table=customers, columns=[name])

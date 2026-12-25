@@ -15,6 +15,8 @@ Added
 * ``ascend_by`` and ``descend_by`` of a select query accept aggregates, to
   sort groups of rows, for example the customers by the sum of their orders.
 * A figure in the README.
+* ``Clause.get_columns()``, the columns which a clause uses, and
+  ``Clause.replace_columns()``, a copy of a clause which uses other columns.
 
 Fixed
 ~~~~~
@@ -23,6 +25,21 @@ Fixed
   SQLite, PostgreSQL and MySQL, as in the value which is executed.
 * The guide describes how SQLite stores decimal numbers, which are rounded
   beyond 15 significant digits. It said that they are stored as text.
+* The ``condition`` of a union applies to the rows of every table, not only
+  to those of the last one. It uses the columns read from the first table,
+  like the sorting, and they stand for the columns at the same positions of
+  the other tables. A condition on the columns of another table, which only
+  worked for the last one, raises ``InvalidArgumentError``: give it to the
+  select query of that table. So does a ``columns_list`` with different
+  numbers of columns.
+* ``is_in_list()`` without a value holds for no row and ``is_not_in_list()``
+  for every row. Both wrote SQL which the databases reject.
+* The values of ``is_in_list()`` and ``is_not_in_list()`` can be an iterator,
+  such as a generator. It was empty when the SQL was written a second time.
+* A ``condition``, a ``having`` or the condition of a join which uses a
+  column of a table that is not part of the query raises
+  ``InvalidArgumentError`` when the query is created. It failed in the
+  database. So does one which is not a clause.
 
 3.0.0 (2026-11-25)
 ------------------

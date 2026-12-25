@@ -71,7 +71,7 @@ def build_cases() -> dict[str, Callable[[], Query]]:
         "insert": lambda: client.insert(orders),
         "insert_columns": lambda: client.insert(customers, columns=[name, code]),
         "update": lambda: client.update(orders, columns=[total], condition=order_id == 3),
-        "delete": lambda: client.delete(orders, condition=condition),
+        "delete": lambda: client.delete(customers, condition=condition),
         "select": lambda: client.select(orders),
         "select_condition": lambda: client.select(
             customers, columns=[customer_id, name], condition=condition
@@ -89,6 +89,11 @@ def build_cases() -> dict[str, Callable[[], Query]]:
                 & (code == b"\x01\xff")
                 & (name == None)  # noqa: E711
             ),
+        ),
+        "select_empty_lists": lambda: client.select(
+            orders,
+            columns=[total],
+            condition=order_id.is_in_list(()) | (line.is_not_in_list(()) & (total > 1)),
         ),
         "select_top": lambda: client.select(orders, columns=[total], limit=5),
         "select_sorted": lambda: client.select(
@@ -184,6 +189,16 @@ def build_cases() -> dict[str, Callable[[], Query]]:
             columns_list=((customer_id,), (order_customer,)),
             is_all=True,
             descend_by=[customer_id],
+        ),
+        "union_condition": lambda: client.union(
+            table_list=(customers, orders),
+            query_list=(
+                client.select(customers, columns=[customer_id, code], condition=name == "a"),
+                client.select(orders, columns=[order_customer, line], condition=total > 1),
+            ),
+            columns_list=((customer_id, code), (order_customer, line)),
+            ascend_by=[customer_id],
+            condition=(customer_id > 2) & (code != "b"),
         ),
     }
 

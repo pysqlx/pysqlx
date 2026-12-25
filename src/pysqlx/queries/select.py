@@ -9,7 +9,13 @@ from .._compat import override
 from ..exceptions import InvalidArgumentError
 from ..structures import Aggregate, Clause, Column, Join, Table
 from .query import Query
-from .utility import check_cols, check_order_by_cols, check_order_by_items, has_col
+from .utility import (
+    check_clause,
+    check_cols,
+    check_order_by_cols,
+    check_order_by_items,
+    has_col,
+)
 
 if TYPE_CHECKING:
     from ..clients.client import Client
@@ -91,6 +97,15 @@ class Select(Query):
 
         if group_by and not check_cols(group_by, available):
             raise InvalidArgumentError("invalid group_by")
+
+        for join in joins or ():
+            check_clause(join.condition, available, "join condition")
+
+        if condition is not None:
+            check_clause(condition, available, "condition")
+
+        if having is not None:
+            check_clause(having, available, "having")
 
         self.__table = table
         self.__top = limit

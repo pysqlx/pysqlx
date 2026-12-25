@@ -9,7 +9,7 @@ from .._compat import override
 from ..exceptions import InvalidArgumentError
 from ..structures import Clause, Column, Table
 from .query import Query
-from .utility import check_cols, check_order_by_cols
+from .utility import check_clause, check_cols, check_order_by_cols
 
 if TYPE_CHECKING:
     from ..clients.client import Client
@@ -52,6 +52,9 @@ class SelectDistinct(Query):
 
         if not check_order_by_cols(ascend_by, descend_by):
             raise InvalidArgumentError("invalid ascend_by and descend_by")
+
+        if condition is not None:
+            check_clause(condition, table.columns, "condition")
 
         self.__table = table
         self.__columns = columns

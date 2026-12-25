@@ -625,6 +625,7 @@ class Client(ABC):
         :param table: the table to remove rows from
         :param condition: the condition which the removed rows satisfy
         :returns: the query
+        :raises InvalidArgumentError: if the condition is invalid
         """
         return Delete(client=self, table=table, condition=condition)
 
@@ -802,7 +803,9 @@ class Client(ABC):
             ascending order
         :param descend_by: the columns of the first table to sort by in
             descending order
-        :param condition: the condition which the rows satisfy
+        :param condition: the condition which the rows of every table
+            satisfy. It uses the columns read from the first table, which
+            stand for the columns at the same positions of the other tables.
         :returns: the query, which gives a tuple of rows when executed
         :raises InvalidArgumentError: if an argument is invalid
         """
@@ -832,7 +835,8 @@ class Client(ABC):
         :param columns: the columns to change. All columns of the table by
             default.
         :returns: the query
-        :raises InvalidArgumentError: if the columns are invalid
+        :raises InvalidArgumentError: if the columns or the condition are
+            invalid
         """
         return Update(
             client=self,
