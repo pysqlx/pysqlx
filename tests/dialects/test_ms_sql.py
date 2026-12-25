@@ -138,7 +138,7 @@ def test_mssql_reference_table() -> None:
     same = dialect.get_reference_table(table, None, "other")
     foreign = dialect.get_reference_table(table, "s", "other")
 
-    assert dialect.get_table_qualifier(same) == "[other]"
+    assert dialect.get_table_qualifier(same) == "[d]..[other]"
     assert dialect.get_table_qualifier(foreign) == "[d].[s].[other]"
 
 
@@ -159,3 +159,36 @@ def test_mssql_large_unicode_strings() -> None:
             is_unicode=is_unicode,
         )
         assert expected in dialect.get_column_declaration(column)
+
+
+def test_mssql_limits() -> None:
+    client = ClientFactory.get_sqlite_client()
+    table = Table(table_name="t")
+    column = table.append_integer_column(column_name="a")
+
+    # FETCH NEXT 0 ROWS is not valid.
+    assert Dialect().get_query_string(
+        client.select(table, limit=0, offset=2, ascend_by=[column])
+    ) == ("SELECT TOP (0) [a] FROM [t] ORDER BY [a] ASC")
+
+    # Neither is an order inside a union.
+    ordered = client.select(table, ascend_by=[column])
+    sql = Dialect().get_query_string(client.union([table, table], [ordered, ordered]))
+    assert "ORDER BY" not in sql
+
+
+def test_mssql_literals_and_sizes() -> None:
+    dialect = Dialect()
+    table = Table(table_name="t")
+
+    assert dialect.get_literal_string("a'b") == "'a''b'"
+    assert dialect.get_literal_string("\u0442") == "N'\u0442'"
+    assert dialect.get_literal_string(datetime(2024, 1, 2, 3, 4, 5, 6000)) == (
+        "'2024-01-02T03:04:05.006'"
+    )
+    assert dialect.get_literal_string(datetime(2024, 1, 2, 3, 4, 5, 6)) == (
+        "'2024-01-02T03:04:05.000006'"
+    )
+    assert dialect.get_column_declaration(
+        table.append_char_string_column(column_name="a", size=8001)
+    ) == ("[a] varchar(max)")

@@ -391,6 +391,9 @@ class Client(ABC):
     def commit(self) -> None:
         """Make the changes of the open transaction permanent.
 
+        If the database refuses them, the changes are undone and the error is
+        raised.
+
         :raises TransactionError: if no transaction is open
         """
         if not self.__is_in_transaction:
@@ -398,9 +401,12 @@ class Client(ABC):
 
         try:
             self._connection.commit()
-        finally:
-            self.__is_in_transaction = False
-            self._end_transaction()
+        except BaseException:
+            self._abandon_transaction()
+            raise
+
+        self.__is_in_transaction = False
+        self._end_transaction()
 
         logger.debug("transaction committed")
 
@@ -414,11 +420,29 @@ class Client(ABC):
 
         try:
             self._connection.rollback()
-        finally:
-            self.__is_in_transaction = False
-            self._end_transaction()
+        except BaseException:
+            self._abandon_transaction()
+            raise
+
+        self.__is_in_transaction = False
+        self._end_transaction()
 
         logger.debug("transaction rolled back")
+
+    def _abandon_transaction(self) -> None:
+        """Leave a transaction because of an error, which must not be hidden by another."""
+        if not self.__is_in_transaction:
+            return
+
+        try:
+            self._connection.rollback()
+        except Exception:
+            logger.warning("could not roll back the transaction", exc_info=True)
+
+        self.__is_in_transaction = False
+
+        with suppress(Exception):
+            self._end_transaction()
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -434,7 +458,7 @@ class Client(ABC):
         try:
             yield
         except BaseException:
-            self.rollback()
+            self._abandon_transaction()
             raise
 
         self.commit()
@@ -524,6 +548,10 @@ class Client(ABC):
         )
 
     def _run_many(self, query: Query, parameters_list: Sequence[Sequence[Any]]) -> Any:
+        if not parameters_list:
+            # Not every library accepts an empty list.
+            return None
+
         condition_parameters: list[Any] = []
         sql_string = self._dialect.get_query_string(query, condition_parameters)
 
@@ -634,7 +662,18 @@ class Client(ABC):
                     client=self,
                     table=self._dialect.get_reference_table(table, schema_name, table_name),
                 )
-                reference = self._dialect.get_reflected_table(query, self._fetch(query, None))
+                reference_rows = self._fetch(query, None)
+
+                if not reference_rows:
+                    # SQLite accepts a foreign key to a table which does not exist.
+                    logger.warning(
+                        'left out a foreign key of "%s" to "%s", which does not exist',
+                        table.table_name,
+                        table_name,
+                    )
+                    continue
+
+                reference = self._dialect.get_reflected_table(query, reference_rows)
                 references[schema_name, table_name] = reference
 
             if any(row[4] is None for row in key_rows):

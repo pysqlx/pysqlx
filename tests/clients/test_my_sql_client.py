@@ -1,5 +1,5 @@
 import sys
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from types import ModuleType
 from typing import Any
 
@@ -7,7 +7,7 @@ import pytest
 
 from pysqlx.clients import ClientFactory, MySqlClient
 from pysqlx.exceptions import ConnectionFailedError, InvalidArgumentError
-from pysqlx.structures import Database, Table
+from pysqlx.structures import Database, IntegerColumn, Table
 
 from .scenario import describe_indexes, run_scenario
 
@@ -140,3 +140,30 @@ def test_mysql_indexes_and_character_sets(mysql_client: MySqlClient) -> None:
         ("pysqlx_descending", ["b"], False),
     ]
     assert [getattr(col, "is_unicode", None) for col in columns] == [None, False, True, False]
+
+
+def test_mysql_reflected_copy(mysql_client: MySqlClient) -> None:
+    client = mysql_client
+
+    for sql in (
+        "DROP TABLE IF EXISTS pysqlx_t",
+        "CREATE TABLE pysqlx_t (a int unsigned PRIMARY KEY, b varchar(20) DEFAULT 'it''s \\\\',"
+        " c int DEFAULT 5, d date DEFAULT '2024-01-02', e datetime DEFAULT CURRENT_TIMESTAMP,"
+        " f varchar(50) DEFAULT (CONCAT('x', 'y')), g tinyint unsigned, h varchar(5))",
+    ):
+        client._execute(sql)
+
+    table = client.reflect("pysqlx_t").execute()
+    client.drop(table).execute()
+
+    assert [col.n_bytes for col in table.columns if isinstance(col, IntegerColumn)] == [8, 4, 2]
+    assert table.columns[-1].default_value is None
+
+    client.create(table).execute()
+    client.insert(table, columns=[table.columns[0]]).execute(parameters=(2**32 - 1,))
+    row = client.select(table).execute()[0]
+    client.drop(table).execute()
+
+    assert row[:4] == (2**32 - 1, "it's \\", 5, date(2024, 1, 2))
+    assert isinstance(row[4], datetime)
+    assert row[5:] == ("xy", None, None)

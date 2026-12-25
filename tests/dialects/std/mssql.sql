@@ -6,7 +6,7 @@ CREATE TABLE [shop].[sales].[customers] (
 [notes] nvarchar(max),
 [is_active] bit DEFAULT 1,
 [joined] date,
-[created] datetime,
+[created] datetime2,
 [balance] decimal(10, 2),
 [photo] varbinary(max),
 [score] float(24),
@@ -44,7 +44,8 @@ DROP SCHEMA [sales]
 DROP INDEX [by name] ON [shop].[sales].[customers]
 -- exists_table
 if exists (
-    SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
+    SELECT 1 FROM [shop].INFORMATION_SCHEMA.TABLES
+    WHERE TABLE_TYPE='BASE TABLE'
     AND TABLE_NAME='customers'
     AND TABLE_SCHEMA='sales')
     SELECT 1 AS result;
@@ -52,7 +53,8 @@ else
     SELECT 0 AS result;
 -- exists_plain_table
 if exists (
-    SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
+    SELECT 1 FROM INFORMATION_SCHEMA.TABLES
+    WHERE TABLE_TYPE='BASE TABLE'
     AND TABLE_NAME='orders'
     AND TABLE_SCHEMA=SCHEMA_NAME())
     SELECT 1 AS result;
@@ -67,14 +69,15 @@ else
     SELECT 0 AS result;
 -- exists_schema
 if exists (
-    SELECT schema_name FROM information_schema.schemata
-    WHERE schema_name='sales')
+    SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA
+    WHERE SCHEMA_NAME='sales')
     SELECT 1 AS result;
 else
     SELECT 0 AS result;
 -- exists_index
 if exists (
-    SELECT 1 FROM sys.indexes WHERE name='by name'
+    SELECT 1 FROM [shop].sys.indexes
+    WHERE name='by name'
     AND object_id=OBJECT_ID('[shop].[sales].[customers]'))
     SELECT 1 AS result;
 else
@@ -117,9 +120,9 @@ SELECT [id],
 SELECT [id],
 [full name] FROM [shop].[sales].[customers] WHERE (([full name] = ?) AND ([created] > ?)) OR (([code] NOT IN ( ?, ? )) AND ([id] NOT BETWEEN ? AND ?))
 -- select_values
-SELECT [id] FROM [shop].[sales].[customers] WHERE ((((((([full name] LIKE 'a%') AND ([code] IS NULL)) AND ([created] != '2024-01-02')) AND ([code] <= [full name])) AND ([id] >= 1.5)) AND ([full name] < 1)) AND ([code] = 0x01ff)) AND ([full name] = NULL)
--- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
-SELECT [id] FROM [shop].[sales].[customers] WHERE ((((((([full name] LIKE ?) AND ([code] IS NULL)) AND ([created] != ?)) AND ([code] <= [full name])) AND ([id] >= ?)) AND ([full name] < ?)) AND ([code] = ?)) AND ([full name] = ?)
+SELECT [id] FROM [shop].[sales].[customers] WHERE ((((((([full name] LIKE 'a%') AND ([code] IS NULL)) AND ([created] != '2024-01-02')) AND ([code] <= [full name])) AND ([id] >= 1.5)) AND ([full name] < 1)) AND ([code] = 0x01ff)) AND ([full name] IS NULL)
+-- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff']
+SELECT [id] FROM [shop].[sales].[customers] WHERE ((((((([full name] LIKE ?) AND ([code] IS NULL)) AND ([created] != ?)) AND ([code] <= [full name])) AND ([id] >= ?)) AND ([full name] < ?)) AND ([code] = ?)) AND ([full name] IS NULL)
 -- select_empty_lists
 SELECT [total] FROM [orders] WHERE (1 = 0) OR ((1 = 1) AND ([total] > 1))
 -- select_empty_lists [1]
@@ -182,31 +185,31 @@ SELECT [orders].[id],
 -- select_only_alias
 SELECT TOP (1) [id] FROM [orders] [o 2]
 -- reflect
-SELECT c.column_name, c.data_type, c.character_maximum_length,
-c.numeric_precision, c.numeric_scale, c.is_nullable, c.column_default,
-(SELECT COUNT(*) FROM information_schema.table_constraints tc
-JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
-AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
-WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-AND k.table_name = c.table_name AND k.column_name = c.column_name),
-COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL, NULL
-FROM information_schema.columns c
-WHERE c.table_name = 'customers'
-AND c.table_schema = 'sales'
-ORDER BY c.ordinal_position
+SELECT c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH,
+c.NUMERIC_PRECISION, c.NUMERIC_SCALE, c.IS_NULLABLE, c.COLUMN_DEFAULT,
+(SELECT COUNT(*) FROM [shop].INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+JOIN [shop].INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+AND k.TABLE_SCHEMA = tc.TABLE_SCHEMA AND k.TABLE_NAME = tc.TABLE_NAME
+WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' AND k.TABLE_SCHEMA = c.TABLE_SCHEMA
+AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME),
+(SELECT COUNT(*) FROM [shop].sys.identity_columns i WHERE i.object_id = OBJECT_ID('[shop].[sales].[customers]') AND i.name = c.COLUMN_NAME), NULL, NULL
+FROM [shop].INFORMATION_SCHEMA.COLUMNS c
+WHERE c.TABLE_NAME = 'customers'
+AND c.TABLE_SCHEMA = 'sales'
+ORDER BY c.ORDINAL_POSITION
 -- reflect_plain
-SELECT c.column_name, c.data_type, c.character_maximum_length,
-c.numeric_precision, c.numeric_scale, c.is_nullable, c.column_default,
-(SELECT COUNT(*) FROM information_schema.table_constraints tc
-JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
-AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
-WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-AND k.table_name = c.table_name AND k.column_name = c.column_name),
-COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL, NULL
-FROM information_schema.columns c
-WHERE c.table_name = 'orders'
-AND c.table_schema = SCHEMA_NAME()
-ORDER BY c.ordinal_position
+SELECT c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH,
+c.NUMERIC_PRECISION, c.NUMERIC_SCALE, c.IS_NULLABLE, c.COLUMN_DEFAULT,
+(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+AND k.TABLE_SCHEMA = tc.TABLE_SCHEMA AND k.TABLE_NAME = tc.TABLE_NAME
+WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' AND k.TABLE_SCHEMA = c.TABLE_SCHEMA
+AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME),
+(SELECT COUNT(*) FROM sys.identity_columns i WHERE i.object_id = OBJECT_ID('[orders]') AND i.name = c.COLUMN_NAME), NULL, NULL
+FROM INFORMATION_SCHEMA.COLUMNS c
+WHERE c.TABLE_NAME = 'orders'
+AND c.TABLE_SCHEMA = SCHEMA_NAME()
+ORDER BY c.ORDINAL_POSITION
 -- select_distinct
 SELECT DISTINCT [full name], [code] FROM [shop].[sales].[customers] WHERE [code] != 'x' ORDER BY [full name] ASC, [code] DESC
 -- select_distinct ['x']
@@ -261,7 +264,7 @@ ORDER BY
 [id] ASC
 -- foreign keys of orders
 SELECT fk.name, pc.name,
-CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE SCHEMA_NAME(rt.schema_id) END,
+CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE rs.name END,
 rt.name, rc.name
 FROM sys.foreign_keys fk
 JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
@@ -271,6 +274,7 @@ AND pc.column_id = fkc.parent_column_id
 JOIN sys.tables rt ON rt.object_id = fkc.referenced_object_id
 JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
+JOIN sys.schemas rs ON rs.schema_id = rt.schema_id
 WHERE fk.parent_object_id = OBJECT_ID('[orders]')
 ORDER BY fk.name, fkc.constraint_column_id
 -- indexes of orders
@@ -284,23 +288,24 @@ AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0
 ORDER BY i.name, ic.key_ordinal
 -- foreign keys of customers
 SELECT fk.name, pc.name,
-CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE SCHEMA_NAME(rt.schema_id) END,
+CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE rs.name END,
 rt.name, rc.name
-FROM sys.foreign_keys fk
-JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
-JOIN sys.tables pt ON pt.object_id = fk.parent_object_id
-JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id
+FROM [shop].sys.foreign_keys fk
+JOIN [shop].sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+JOIN [shop].sys.tables pt ON pt.object_id = fk.parent_object_id
+JOIN [shop].sys.columns pc ON pc.object_id = fkc.parent_object_id
 AND pc.column_id = fkc.parent_column_id
-JOIN sys.tables rt ON rt.object_id = fkc.referenced_object_id
-JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
+JOIN [shop].sys.tables rt ON rt.object_id = fkc.referenced_object_id
+JOIN [shop].sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
+JOIN [shop].sys.schemas rs ON rs.schema_id = rt.schema_id
 WHERE fk.parent_object_id = OBJECT_ID('[shop].[sales].[customers]')
 ORDER BY fk.name, fkc.constraint_column_id
 -- indexes of customers
 SELECT i.name, c.name, i.is_unique
-FROM sys.indexes i
-JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+FROM [shop].sys.indexes i
+JOIN [shop].sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN [shop].sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
 WHERE i.object_id = OBJECT_ID('[shop].[sales].[customers]') AND i.type IN (1, 2)
 AND i.is_primary_key = 0 AND i.has_filter = 0
 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0

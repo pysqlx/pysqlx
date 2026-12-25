@@ -40,13 +40,13 @@ def is_same_name(col0: Column, col1: Column, is_qualified: bool) -> bool:
     :param is_qualified: whether the query writes the columns with their table
     :returns: whether both name the same column of the same table
     """
-    table0, table1 = col0.table, col1.table
-
     try:
-        if col0.column_name != col1.column_name or table0.table_name != table1.table_name:
-            return False
-    except ReferenceError:
+        table0, table1 = col0.table, col1.table
+    except InvalidArgumentError:
         # A column refers to its table weakly, and the table is gone.
+        return False
+
+    if col0.column_name != col1.column_name or table0.table_name != table1.table_name:
         return False
 
     database0, database1 = (

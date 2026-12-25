@@ -41,7 +41,7 @@ DROP DATABASE "shop"
 -- drop_schema
 DROP SCHEMA "sales"
 -- drop_index
-DROP INDEX "by name"
+DROP INDEX "sales"."by name"
 -- exists_table
 SELECT COUNT(*) FROM information_schema.tables WHERE table_name='customers' AND table_schema='sales'
 -- exists_plain_table
@@ -90,9 +90,9 @@ SELECT "id",
 SELECT "id",
 "full name" FROM "sales"."customers" WHERE (("full name" = %s) AND ("created" > %s)) OR (("code" NOT IN ( %s, %s )) AND ("id" NOT BETWEEN %s AND %s))
 -- select_values
-SELECT "id" FROM "sales"."customers" WHERE ((((((("full name" LIKE 'a%') AND ("code" IS NULL)) AND ("created" != '2024-01-02')) AND ("code" <= "full name")) AND ("id" >= 1.5)) AND ("full name" < TRUE)) AND ("code" = '\x01ff')) AND ("full name" = NULL)
--- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
-SELECT "id" FROM "sales"."customers" WHERE ((((((("full name" LIKE %s) AND ("code" IS NULL)) AND ("created" != %s)) AND ("code" <= "full name")) AND ("id" >= %s)) AND ("full name" < %s)) AND ("code" = %s)) AND ("full name" = %s)
+SELECT "id" FROM "sales"."customers" WHERE ((((((("full name" LIKE 'a%') AND ("code" IS NULL)) AND ("created" != '2024-01-02')) AND ("code" <= "full name")) AND ("id" >= 1.5)) AND ("full name" < TRUE)) AND ("code" = '\x01ff')) AND ("full name" IS NULL)
+-- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff']
+SELECT "id" FROM "sales"."customers" WHERE ((((((("full name" LIKE %s) AND ("code" IS NULL)) AND ("created" != %s)) AND ("code" <= "full name")) AND ("id" >= %s)) AND ("full name" < %s)) AND ("code" = %s)) AND ("full name" IS NULL)
 -- select_empty_lists
 SELECT "total" FROM "orders" WHERE (1 = 0) OR ((1 = 1) AND ("total" > 1))
 -- select_empty_lists [1]
@@ -155,31 +155,33 @@ SELECT "orders"."id",
 -- select_only_alias
 SELECT "id" FROM "orders" "o 2" LIMIT 1
 -- reflect
-SELECT c.column_name, c.data_type, c.character_maximum_length,
-c.numeric_precision, c.numeric_scale, c.is_nullable, c.column_default,
-(SELECT COUNT(*) FROM information_schema.table_constraints tc
-JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
-AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
-WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
-FROM information_schema.columns c
-WHERE c.table_name = 'customers'
-AND c.table_schema = 'sales'
-ORDER BY c.ordinal_position
+SELECT c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH,
+c.NUMERIC_PRECISION, c.NUMERIC_SCALE, c.IS_NULLABLE, c.COLUMN_DEFAULT,
+(SELECT COUNT(*) FROM pg_index i
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey)
+WHERE i.indisprimary AND n.nspname = c.table_schema
+AND t.relname = c.table_name AND a.attname = c.column_name),
+CASE WHEN c.is_identity = 'YES' OR c.column_default LIKE 'nextval(%' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
+FROM INFORMATION_SCHEMA.COLUMNS c
+WHERE c.TABLE_NAME = 'customers'
+AND c.TABLE_SCHEMA = 'sales'
+ORDER BY c.ORDINAL_POSITION
 -- reflect_plain
-SELECT c.column_name, c.data_type, c.character_maximum_length,
-c.numeric_precision, c.numeric_scale, c.is_nullable, c.column_default,
-(SELECT COUNT(*) FROM information_schema.table_constraints tc
-JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
-AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
-WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
-FROM information_schema.columns c
-WHERE c.table_name = 'orders'
-AND c.table_schema = current_schema()
-ORDER BY c.ordinal_position
+SELECT c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH,
+c.NUMERIC_PRECISION, c.NUMERIC_SCALE, c.IS_NULLABLE, c.COLUMN_DEFAULT,
+(SELECT COUNT(*) FROM pg_index i
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey)
+WHERE i.indisprimary AND n.nspname = c.table_schema
+AND t.relname = c.table_name AND a.attname = c.column_name),
+CASE WHEN c.is_identity = 'YES' OR c.column_default LIKE 'nextval(%' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
+FROM INFORMATION_SCHEMA.COLUMNS c
+WHERE c.TABLE_NAME = 'orders'
+AND c.TABLE_SCHEMA = current_schema()
+ORDER BY c.ORDINAL_POSITION
 -- select_distinct
 SELECT DISTINCT "full name", "code" FROM "sales"."customers" WHERE "code" != 'x' ORDER BY "full name" ASC, "code" DESC
 -- select_distinct ['x']

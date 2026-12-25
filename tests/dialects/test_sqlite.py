@@ -19,7 +19,8 @@ def test_sqlite_quoting() -> None:
     dialect = Dialect()
 
     assert dialect.placeholder == "?"
-    assert dialect.quote_identifier("a]b") == "[a]]b]"
+    assert dialect.quote_identifier('a"b') == '[a"b]'
+    assert dialect.quote_identifier('a]"b') == '"a]""b"'
     assert dialect.get_literal_string("it's") == "'it''s'"
 
 
@@ -73,7 +74,7 @@ def test_sqlite_reflection() -> None:
         ("DecimalColumn", "h", {"precision": 10}, "", None),
         ("BinaryColumn", "i", {}, "", None),
         ("CharStringColumn", "j", {"size": 255, "is_fixed": False, "is_unicode": False}, "", None),
-        ("DecimalColumn", "k", {"precision": 18}, "", None),
+        ("DecimalColumn", "k", {"precision": 38}, "", None),
         ("TimeColumn", "time", {}, "", None),
         ("UuidColumn", "uuid", {}, "", None),
         ("JsonColumn", "json", {}, "", None),

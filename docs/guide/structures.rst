@@ -88,8 +88,11 @@ All of them take the name of the column and these optional arguments:
 * ``is_primary_key``, whether the column is part of the primary key
 * ``is_required``, whether the column rejects null values
 
-An identity column gets its values from the database. Identity and primary
-key columns always reject null values and cannot have a default value.
+An identity column gets its values from the database, so it cannot have a
+default value. Identity and primary key columns always reject null values.
+With SQLite, an identity column must be the only primary key of its table.
+
+The names of the columns of a table must differ.
 
 A default value is written into the SQL as it is, so a string needs its own
 quotes: ``default_value="'new'"``.
@@ -171,7 +174,7 @@ rows with the same values in its columns.
     print(client.exists(index).execute())
     # True
 
-    client.drop(index).execute()
+``client.drop(index).execute()`` removes it again.
 
 Reading a table from the database
 ---------------------------------
@@ -243,6 +246,18 @@ Two types are stored as text where the database has no type of its own, so
 * a JSON column on SQL Server is an ``nvarchar(max)``, and read as a Unicode
   text column. The same holds for MariaDB, where ``json`` is another name for
   ``longtext``.
+
+Some columns are read as the closest type which the package has:
+
+* A decimal column without a precision, which PostgreSQL and SQLite allow, is
+  read with a precision of 38 and a scale of 18.
+* An unsigned integer column of MySQL is read as an integer of the next larger
+  size, which holds all of its values, except ``bigint unsigned``, which has
+  no larger one.
+* A ``serial`` column of PostgreSQL is read as an identity column.
+
+A foreign key which refers to a table that does not exist, which SQLite
+accepts, is left out with a warning in the :doc:`log <logging>`.
 
 A column whose type the package does not know raises
 :py:class:`~pysqlx.exceptions.UnsupportedOperationError`.

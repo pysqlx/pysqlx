@@ -70,7 +70,7 @@ class Union(Query):
         resolved_columns_list: list[Sequence[Column]] = []
 
         for given_columns, structure in zip(columns_list, table_list, strict=True):
-            columns = given_columns or structure.columns
+            columns = tuple(given_columns or structure.columns)
 
             if not check_cols(columns, structure.columns):
                 raise InvalidArgumentError("invalid columns")
@@ -96,12 +96,12 @@ class Union(Query):
         if not isinstance(is_all, bool):
             raise InvalidArgumentError(f'invalid is_all "{is_all}"')
 
-        self.__table_list = table_list
-        self.__query_list = query_list
-        self.__columns_list = resolved_columns_list
+        self.__table_list = tuple(table_list)
+        self.__query_list = tuple(query_list)
+        self.__columns_list = tuple(resolved_columns_list)
         self.__is_all = is_all
-        self.__ascend_by = ascend_by
-        self.__descend_by = descend_by
+        self.__ascend_by = None if ascend_by is None else tuple(ascend_by)
+        self.__descend_by = None if descend_by is None else tuple(descend_by)
         self.__condition = condition
 
     @property

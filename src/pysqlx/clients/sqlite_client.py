@@ -88,7 +88,12 @@ def _get_connection(
 
     try:
         conn = sqlite3.connect(file_path, isolation_level=None)
-        conn.execute("PRAGMA foreign_keys = ON")
+
+        try:
+            conn.execute("PRAGMA foreign_keys = ON")
+        except BaseException:
+            conn.close()
+            raise
     except Exception as e:
         raise ConnectionFailedError("could not open database, check file permissions") from e
 
@@ -184,8 +189,10 @@ class SqliteClient(Client):
         try:
             number = Decimal(value)
         except InvalidOperation:
-            # Not a number, which SQLite stores as text.
-            return
+            # SQLite would store it as text, which cannot be read as a number.
+            raise InvalidArgumentError(
+                f'value of column "{column.column_name}" is not a number'
+            ) from None
 
         if not number.is_finite() or _is_short_number(number):
             return

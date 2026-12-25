@@ -45,7 +45,7 @@ class Insert(Query):
             raise InvalidArgumentError("invalid columns")
 
         self.__table = table
-        self.__columns = columns
+        self.__columns = tuple(columns)
 
     @property
     def table(self) -> Table:

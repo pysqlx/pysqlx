@@ -80,6 +80,9 @@ class Select(Query):
         if not columns:
             columns = available
 
+        if not columns:
+            raise InvalidArgumentError("table has no columns")
+
         for item in columns:
             column = item.column if isinstance(item, Aggregate) else item
 
@@ -109,13 +112,13 @@ class Select(Query):
 
         self.__table = table
         self.__top = limit
-        self.__columns = columns
-        self.__ascend_by = ascend_by
-        self.__descend_by = descend_by
+        self.__columns = tuple(columns)
+        self.__ascend_by = None if ascend_by is None else tuple(ascend_by)
+        self.__descend_by = None if descend_by is None else tuple(descend_by)
         self.__condition = condition
         self.__offset = offset
-        self.__group_by = group_by
-        self.__joins = joins
+        self.__group_by = None if group_by is None else tuple(group_by)
+        self.__joins = None if joins is None else tuple(joins)
         self.__having = having
 
     @property

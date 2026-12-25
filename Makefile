@@ -77,7 +77,7 @@ version:  ## Show the version derived from the git tags
 	@uvx --quiet --with hatch-vcs hatchling version
 
 check-version:  ## Check that the built distributions have the version of TAG, as in TAG=v2.1.0
-	uv run --no-project python .github/scripts/check_release_version.py $(TAG)
+	uv run --no-project python .github/scripts/check_release_version.py "$$TAG"
 
 build:  ## Build the source distribution and the wheel
 	rm -rf dist

@@ -57,9 +57,9 @@ class SelectDistinct(Query):
             check_clause(condition, table.columns, "condition")
 
         self.__table = table
-        self.__columns = columns
-        self.__ascend_by = ascend_by
-        self.__descend_by = descend_by
+        self.__columns = tuple(columns)
+        self.__ascend_by = None if ascend_by is None else tuple(ascend_by)
+        self.__descend_by = None if descend_by is None else tuple(descend_by)
         self.__condition = condition
 
     @property

@@ -53,6 +53,9 @@ A column refers to its table weakly, a foreign key strongly (2026-11-25)
    Columns hold a weak reference to their table. A foreign key holds the
    table it refers to.
 
+   ``Column.table`` gives the table itself, and raises an error if it is gone
+   (changed on 2026-12-25; it was a proxy, which is not the same object).
+
    *Why:* a table and its columns would otherwise refer to each other. A
    foreign key needs the other table when the SQL is written, even if no
    variable holds it any more.
@@ -160,6 +163,32 @@ An empty list is a constant condition (2026-12-25)
    *Why:* ``IN ()`` is not valid SQL, while a list which is computed may be
    empty. Nothing is in an empty list, so the second holds for null values
    too. The databases have no common literal for true and false.
+
+A condition is neither true nor false (2026-12-25)
+   Using one where Python wants a truth value raises ``TypeError``. This is
+   not a new major version although it stops such code.
+
+   *Why:* ``(a == 1) and (b == 1)`` was the second condition alone, so a delete
+   removed rows which it should have kept. Code which did this was wrong.
+
+Comparing with ``None`` looks for null values (2026-12-25)
+   ``column == None`` is ``IS NULL``, and a ``None`` in a list is taken out of
+   it and tested on its own.
+
+   *Why:* ``= NULL`` holds for no row, and one null in ``NOT IN`` makes it hold
+   for none, which nobody means. Columns are still compared as SQL does.
+
+A failed commit rolls back (2026-12-25)
+   The client leaves the transaction and raises the error of the database.
+
+   *Why:* some libraries keep the transaction open. Later changes would then
+   become part of it, and be lost without an error.
+
+SQLite names are quoted with brackets, or double quotes (2026-12-25)
+   Double quotes are used for names with a ``]``.
+
+   *Why:* brackets have no way to write a ``]``. SQLite takes a name in double
+   quotes which does not exist for a string, so they are not used always.
 
 SQLite refuses decimal numbers which it would round (2026-12-25)
    Storing a decimal number in a ``DecimalColumn`` raises
@@ -313,7 +342,13 @@ The tests on macOS are optional (2026-12-16)
 Releases are published by GitHub (2026-11-25)
    A release is a GitHub release with a tag ``vX.Y.Z`` on ``master``, after
    a pull request which names the section of the changelog. The Publish
-   workflow uploads to PyPI with trusted publishing, without a token.
+   workflow uploads to PyPI with trusted publishing, without a stored token.
+
+Actions are pinned to a commit (2026-12-25)
+   The version is in a comment, which Dependabot updates too. The job which
+   may publish does not build.
+
+   *Why:* a tag of an action can be moved to other code.
 
 Dependencies are updated monthly (2026-11-25)
    Dependabot opens one grouped pull request a month for the actions and one

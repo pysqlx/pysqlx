@@ -6,7 +6,7 @@ CREATE TABLE `shop`.`customers` (
 `notes` longtext,
 `is_active` boolean DEFAULT 1,
 `joined` date,
-`created` datetime,
+`created` datetime(6),
 `balance` decimal(10, 2),
 `photo` longblob,
 `score` float,
@@ -90,9 +90,9 @@ SELECT `id`,
 SELECT `id`,
 `full name` FROM `shop`.`customers` WHERE ((`full name` = %s) AND (`created` > %s)) OR ((`code` NOT IN ( %s, %s )) AND (`id` NOT BETWEEN %s AND %s))
 -- select_values
-SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE 'a%') AND (`code` IS NULL)) AND (`created` != '2024-01-02')) AND (`code` <= `full name`)) AND (`id` >= 1.5)) AND (`full name` < 1)) AND (`code` = X'01ff')) AND (`full name` = NULL)
--- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
-SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE %s) AND (`code` IS NULL)) AND (`created` != %s)) AND (`code` <= `full name`)) AND (`id` >= %s)) AND (`full name` < %s)) AND (`code` = %s)) AND (`full name` = %s)
+SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE 'a%') AND (`code` IS NULL)) AND (`created` != '2024-01-02')) AND (`code` <= `full name`)) AND (`id` >= 1.5)) AND (`full name` < 1)) AND (`code` = X'01ff')) AND (`full name` IS NULL)
+-- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff']
+SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE %s) AND (`code` IS NULL)) AND (`created` != %s)) AND (`code` <= `full name`)) AND (`id` >= %s)) AND (`full name` < %s)) AND (`code` = %s)) AND (`full name` IS NULL)
 -- select_empty_lists
 SELECT `total` FROM `orders` WHERE (1 = 0) OR ((1 = 1) AND (`total` > 1))
 -- select_empty_lists [1]
@@ -155,31 +155,47 @@ SELECT `orders`.`id`,
 -- select_only_alias
 SELECT `id` FROM `orders` `o 2` LIMIT 1
 -- reflect
-SELECT c.column_name, c.data_type, c.character_maximum_length,
-c.numeric_precision, c.numeric_scale, c.is_nullable, c.column_default,
-(SELECT COUNT(*) FROM information_schema.table_constraints tc
-JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
-AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
-WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-AND k.table_name = c.table_name AND k.column_name = c.column_name),
+SELECT c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH,
+c.NUMERIC_PRECISION, c.NUMERIC_SCALE, c.IS_NULLABLE, CASE WHEN VERSION() LIKE '%MariaDB%' THEN NULLIF(c.column_default, 'NULL')
+WHEN c.column_default IS NULL THEN NULL
+WHEN c.column_default LIKE 'CURRENT_TIMESTAMP%' AND c.data_type IN ('datetime', 'timestamp')
+THEN c.column_default
+WHEN c.extra LIKE '%DEFAULT_GENERATED%'
+THEN CONCAT('(', REPLACE(c.column_default, CONCAT(CHAR(92), CHAR(39)), CHAR(39)), ')')
+WHEN c.data_type IN ('char', 'varchar', 'binary', 'varbinary', 'date', 'datetime', 'timestamp',
+'time') THEN QUOTE(c.column_default)
+ELSE c.column_default END,
+(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+AND k.TABLE_SCHEMA = tc.TABLE_SCHEMA AND k.TABLE_NAME = tc.TABLE_NAME
+WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' AND k.TABLE_SCHEMA = c.TABLE_SCHEMA
+AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME),
 CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type, c.character_set_name IN ('utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030')
-FROM information_schema.columns c
-WHERE c.table_name = 'customers'
-AND c.table_schema = 'shop'
-ORDER BY c.ordinal_position
+FROM INFORMATION_SCHEMA.COLUMNS c
+WHERE c.TABLE_NAME = 'customers'
+AND c.TABLE_SCHEMA = 'shop'
+ORDER BY c.ORDINAL_POSITION
 -- reflect_plain
-SELECT c.column_name, c.data_type, c.character_maximum_length,
-c.numeric_precision, c.numeric_scale, c.is_nullable, c.column_default,
-(SELECT COUNT(*) FROM information_schema.table_constraints tc
-JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
-AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
-WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-AND k.table_name = c.table_name AND k.column_name = c.column_name),
+SELECT c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH,
+c.NUMERIC_PRECISION, c.NUMERIC_SCALE, c.IS_NULLABLE, CASE WHEN VERSION() LIKE '%MariaDB%' THEN NULLIF(c.column_default, 'NULL')
+WHEN c.column_default IS NULL THEN NULL
+WHEN c.column_default LIKE 'CURRENT_TIMESTAMP%' AND c.data_type IN ('datetime', 'timestamp')
+THEN c.column_default
+WHEN c.extra LIKE '%DEFAULT_GENERATED%'
+THEN CONCAT('(', REPLACE(c.column_default, CONCAT(CHAR(92), CHAR(39)), CHAR(39)), ')')
+WHEN c.data_type IN ('char', 'varchar', 'binary', 'varbinary', 'date', 'datetime', 'timestamp',
+'time') THEN QUOTE(c.column_default)
+ELSE c.column_default END,
+(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+AND k.TABLE_SCHEMA = tc.TABLE_SCHEMA AND k.TABLE_NAME = tc.TABLE_NAME
+WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' AND k.TABLE_SCHEMA = c.TABLE_SCHEMA
+AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME),
 CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type, c.character_set_name IN ('utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030')
-FROM information_schema.columns c
-WHERE c.table_name = 'orders'
-AND c.table_schema = DATABASE()
-ORDER BY c.ordinal_position
+FROM INFORMATION_SCHEMA.COLUMNS c
+WHERE c.TABLE_NAME = 'orders'
+AND c.TABLE_SCHEMA = DATABASE()
+ORDER BY c.ORDINAL_POSITION
 -- select_distinct
 SELECT DISTINCT `full name`, `code` FROM `shop`.`customers` WHERE `code` != 'x' ORDER BY `full name` ASC, `code` DESC
 -- select_distinct ['x']

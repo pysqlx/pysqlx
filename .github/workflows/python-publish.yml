@@ -4,9 +4,42 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # the version is read from the git tags
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+
+      - name: Build the distributions
+        run: make build
+
+      - name: Check that the version matches the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: make check-version
+
+      - name: Keep the distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  # Apart from the build, so that nothing which runs there can use the token.
   publish:
     name: Publish to PyPI
+    needs: build
     runs-on: ubuntu-latest
 
     environment:
@@ -19,20 +52,16 @@ jobs:
 
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # the version is read from the git tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
 
-      - name: Build the distributions
-        run: make build
-
-      - name: Check that the version matches the release tag
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: make check-version TAG="$TAG"
+      - name: Get the distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+          path: dist
 
       - name: Publish to PyPI
         run: make publish

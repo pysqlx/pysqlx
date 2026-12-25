@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from pysqlx.dialects import Sqlite
 from pysqlx.structures import (
     CharStringColumn,
@@ -250,3 +252,38 @@ def test_columns_in_list_values(local_table: Table, sqlite_dialect: Sqlite) -> N
     for _ in range(2):
         assert _check_clause(sqlite_dialect, clause, "[integer_column] IN ( 9, 14 )")
         assert _check_clause(sqlite_dialect, ~clause, "[integer_column] NOT IN ( 9, 14 )")
+
+
+def test_clause_has_no_truth_value() -> None:
+    table = Table(table_name="t")
+    first = table.append_integer_column(column_name="a")
+    second = table.append_integer_column(column_name="b")
+
+    for combine in (
+        lambda: (first == 1) and (second == 1),
+        lambda: (first == 1) or (second == 1),
+        lambda: not (first == 1),
+        lambda: 1 < first < 5,
+        lambda: first in [second],
+    ):
+        with pytest.raises(TypeError, match="neither true nor false"):
+            combine()
+
+
+def test_null_comparisons(sqlite_dialect: Sqlite) -> None:
+    table = Table(table_name="t")
+    column = table.append_integer_column(column_name="a")
+
+    for clause, sql in (
+        (column == None, "[a] IS NULL"),  # noqa: E711
+        (column != None, "[a] IS NOT NULL"),  # noqa: E711
+        (~(column == None), "[a] IS NOT NULL"),  # noqa: E711
+        (column.max() == None, "MAX([a]) IS NULL"),  # noqa: E711
+        (column.is_in_list((1, None)), "[a] IN ( 1 ) OR [a] IS NULL"),
+        (column.is_in_list((None,)), "[a] IS NULL"),
+        (column.is_not_in_list((1, None)), "[a] NOT IN ( 1 ) AND [a] IS NOT NULL"),
+        (~column.is_in_list((None,)), "[a] IS NOT NULL"),
+        (~column.is_not_between(1, 2), "[a] BETWEEN 1 AND 2"),
+        (~column.is_not_like("x"), "[a] LIKE 'x'"),
+    ):
+        assert sqlite_dialect.get_clause_string(clause) == sql

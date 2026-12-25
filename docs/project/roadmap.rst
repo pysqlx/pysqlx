@@ -18,6 +18,11 @@ To check
   which could only be tried in CI. Check that the first run of the workflow
   passes, and that the two setup steps are back to about 8 minutes. Remaining
   time is the start of the virtual machine and the download of the image.
+* **Fixes for SQL Server of 2026-12-25.** They were written without a server:
+  CI is their first run. The changes are ``datetime2``, ``varchar(max)``, the
+  catalogs of another database, the identity columns and ``TOP (0)``.
+* **Default values read from MariaDB.** It describes them in another way than
+  MySQL. ``reflect()`` allows for that, but no test runs against MariaDB.
 * **End of the Intel runners of macOS.** Homebrew warns in the logs that GitHub
   drops them in 2027. The SQL Server job on macOS needs one, so decide by then
   whether to remove it.
@@ -39,6 +44,11 @@ To decide
   ``value1``, ``col_obj``, ``append_char_string_column()``, and the capital
   letters in the methods of the dialects, such as
   ``get_Select_table_string()``.
+* **Sorting in both directions.** All columns of ``ascend_by`` come before
+  those of ``descend_by``, so ``ORDER BY a DESC, b ASC`` cannot be written.
+  This belongs to the renaming of the two arguments.
+* **The tables of a union.** ``table_list`` repeats what the select queries
+  know. It can go with the next major version.
 * **Default values.** The ``default_value`` of a column is written into the
   SQL as it is. Accepting a Python value, written as an escaped literal,
   would be safer, but changes what a string means.
@@ -46,7 +56,8 @@ To decide
 Known defects
 -------------
 
-None is known.
+* **A trusted connection to SQL Server** still needs a user name and a
+  password, which are not used.
 
 Features
 --------

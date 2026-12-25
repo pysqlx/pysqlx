@@ -1,4 +1,5 @@
 import csv
+import sqlite3
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -494,3 +495,116 @@ def test_sqlite_json_aggregates() -> None:
         assert client.select(
             table, columns=[key], group_by=[key], having=data.min() != value
         ).execute() == ((3 - expected,),)
+
+
+def test_sqlite_failed_commit(tmp_path: Path) -> None:
+    table = Table(table_name="t")
+    table.append_integer_column(column_name="a")
+
+    def connect() -> SqliteClient:
+        client = ClientFactory.get_sqlite_client(
+            directory_path=str(tmp_path), driver_name="disk", database_name="shop"
+        )
+        client._execute("PRAGMA busy_timeout = 0")
+        return client
+
+    with connect() as reader, connect() as writer:
+        reader.create(table).execute()
+        reader.insert(table).execute(parameters=(1,))
+        reader.begin()
+        assert reader.count_rows(table).execute() == 1
+
+        # The open transaction of the reader makes the commit fail.
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            with writer.transaction():
+                writer.insert(table).execute(parameters=(2,))
+
+        assert writer.is_in_transaction is False
+        reader.commit()
+
+        with writer.transaction():
+            writer.insert(table).execute(parameters=(3,))
+
+        assert reader.select(table).execute() == ((1,), (3,))
+
+
+def test_sqlite_transaction_keeps_the_error(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+
+    for finish in (client.rollback, client.commit, client.close):
+        with pytest.raises(ZeroDivisionError):
+            with client.transaction():
+                finish()
+                raise ZeroDivisionError
+
+
+def test_sqlite_invalid_decimal(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="t")
+    table.append_decimal_column(column_name="a")
+    client.create(table).execute()
+
+    with pytest.raises(InvalidArgumentError, match="not a number"):
+        client.insert(table).execute(parameters=("abc",))
+
+    client.insert(table).execute_many(parameters_list=[])
+    assert client.select(table).execute() == ()
+
+
+def test_sqlite_foreign_key_to_a_missing_table(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    client._execute("CREATE TABLE t (id integer PRIMARY KEY, a integer REFERENCES missing (id))")
+
+    table = client.reflect("t").execute()
+
+    assert [column.column_name for column in table.columns] == ["id", "a"]
+    assert table.foreign_keys == []
+
+
+def test_sqlite_names_and_identity(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name='a]"b')
+    column = table.append_integer_column(column_name="x]", is_primary_key=True, default_value=7)
+    table.append_integer_column(column_name="autoincrement_flag")
+    client.create(table).execute()
+    client.insert(table).execute(parameters=(1, 2))
+
+    assert client.select(table, condition=column == 1).execute() == ((1, 2),)
+
+    reflected = client.reflect(table.table_name).execute()
+
+    assert [col.is_identity for col in reflected.columns] == [False, False]
+    assert reflected.columns[0].default_value == "7"
+
+    counters = Table(table_name="counters")
+    counters.append_integer_column(column_name="a", is_identity=True)
+
+    with pytest.raises(InvalidArgumentError, match="only primary key"):
+        client.create(counters).execute()
+
+
+def test_sqlite_prepared_queries_do_not_change(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="t")
+    first = table.append_integer_column(column_name="a")
+    client.create(table).execute()
+
+    insert, select = client.insert(table), client.select(table)
+    table.append_integer_column(column_name="b")
+    insert.execute(parameters=(1,))
+
+    assert select.execute() == ((1,),)
+
+    with pytest.raises(InvalidArgumentError, match="empty columns"):
+        client.update(table, columns=[], condition=first == 1)
+
+    with pytest.raises(InvalidArgumentError, match="no columns"):
+        client.select(Table(table_name="empty"))
+
+
+def test_unknown_providers_and_dialects() -> None:
+    with pytest.raises(InvalidArgumentError):
+        ClientFactory.get_dialects_names("nope")
+
+    with pytest.raises(InvalidArgumentError):
+        ClientFactory.get_preferred_drivers("sqlite3", "nope")

@@ -1,10 +1,11 @@
 """SQLite dialect."""
 
+import re
 from collections.abc import Sequence
 from typing import Any, cast
 
 from .._compat import override
-from ..exceptions import UnsupportedOperationError
+from ..exceptions import InvalidArgumentError, UnsupportedOperationError
 from ..queries import Create, Drop, Exists, Reflect, Truncate
 from ..structures import (
     BinaryColumn,
@@ -25,6 +26,9 @@ from ..structures import (
 )
 from .dialect import Dialect
 
+# The word may also be part of the name of a column.
+_autoincrement_pattern = re.compile(r"\bPRIMARY\s+KEY\b[^,()]*\bAUTOINCREMENT\b", re.IGNORECASE)
+
 
 class Sqlite(Dialect):
     """Dialect of SQLite.
@@ -38,7 +42,9 @@ class Sqlite(Dialect):
 
     @override
     def quote_identifier(self, name: str) -> str:
-        return "[" + name.replace("]", "]]") + "]"
+        # Brackets cannot hold a closing one. They are used otherwise, because
+        # SQLite reads an unknown name in double quotes as a string.
+        return super().quote_identifier(name) if "]" in name else f"[{name}]"
 
     @override
     def get_table_qualifier(self, table: Table) -> str:
@@ -46,10 +52,14 @@ class Sqlite(Dialect):
 
     @override
     def _get_declaration_string(self, column: Column, type_string: str) -> str:
-        # An identity column must be declared as the primary key of its own.
         is_inline_key = (
             column.is_primary_key and len(super()._get_primary_key_columns(column.table)) == 1
         )
+
+        if column.is_identity and not is_inline_key:
+            raise InvalidArgumentError(
+                f'identity column "{column.column_name}" must be the only primary key in SQLite'
+            )
 
         return " ".join(
             x
@@ -241,7 +251,7 @@ FROM pragma_table_info({name}) p ORDER BY p.cid"""
                 is_identity=(
                     is_primary_key
                     and arguments["kind"] == "integer"
-                    and "AUTOINCREMENT" in str(sql).upper()
+                    and _autoincrement_pattern.search(str(sql)) is not None
                 ),
                 is_primary_key=is_primary_key,
                 is_required=bool(is_required),

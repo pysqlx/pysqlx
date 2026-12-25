@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ..exceptions import InvalidArgumentError
 from .client import Client
 from .my_sql_client import MySqlClient
 from .postgre_sql_client import PostgreSqlClient
@@ -15,6 +16,13 @@ _support_dict: dict[str, type[Client]] = {
     "psycopg": PostgreSqlClient,
     "pymysql": MySqlClient,
 }
+
+
+def _get_client_type(provider_name: str) -> type[Client]:
+    if provider_name not in _support_dict:
+        raise InvalidArgumentError(f'provider_name is invalid "{provider_name}"')
+
+    return _support_dict[provider_name]
 
 
 class ClientFactory:
@@ -39,8 +47,9 @@ class ClientFactory:
 
         :param provider_name: the name of the provider
         :returns: the names of the dialects
+        :raises InvalidArgumentError: if a name is unknown
         """
-        return _support_dict[provider_name].get_dialects_names()
+        return _get_client_type(provider_name).get_dialects_names()
 
     @staticmethod
     def get_preferred_drivers(provider_name: str, dialect_name: str) -> tuple[str, ...]:
@@ -49,8 +58,14 @@ class ClientFactory:
         :param provider_name: the name of the provider
         :param dialect_name: the name of the dialect
         :returns: the names of the drivers, most preferred first
+        :raises InvalidArgumentError: if a name is unknown
         """
-        return _support_dict[provider_name].get_preferred_drivers(dialect_name=dialect_name)
+        client_type = _get_client_type(provider_name)
+
+        if dialect_name not in client_type.get_dialects_names():
+            raise InvalidArgumentError(f'dialect_name is invalid "{dialect_name}"')
+
+        return client_type.get_preferred_drivers(dialect_name=dialect_name)
 
     @staticmethod
     def get_system_drivers(provider_name: str) -> Sequence[str]:
@@ -61,7 +76,7 @@ class ClientFactory:
         :raises MissingDependencyError: if the library of the provider is not
             installed
         """
-        return _support_dict[provider_name].get_system_drivers()
+        return _get_client_type(provider_name).get_system_drivers()
 
     @staticmethod
     def get_sqlite_client(

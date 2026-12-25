@@ -434,6 +434,9 @@ class Dialect(ABC):
         :param is_qualified: whether to qualify the columns with their table
         :returns: the SQL of the clause
         """
+        if clause.rhs is None:
+            return self._convert_value(clause.lhs, parameters, is_qualified) + " IS NULL"
+
         return " = ".join(
             (
                 self._convert_value(clause.lhs, parameters, is_qualified),
@@ -501,16 +504,35 @@ class Dialect(ABC):
         if not clause.val_list:
             return "1 = 0"
 
-        return " ".join(
-            (
-                self._convert_value(clause.column, parameters, is_qualified),
-                "IN (",
-                ", ".join(
-                    [self._convert_value(val, parameters, is_qualified) for val in clause.val_list]
-                ),
-                ")",
-            )
+        return self._get_list_string(
+            clause.column, clause.val_list, ("IN", "OR", "IS NULL"), parameters, is_qualified
         )
+
+    def _get_list_string(
+        self,
+        column: Column,
+        val_list: Sequence[Any],
+        words: tuple[str, str, str],
+        parameters: list[Any] | None,
+        is_qualified: bool,
+    ) -> str:
+        """Compare a column with a list, whose null values need a test of their own."""
+        operator, conjunction, null_test = words
+        column_string = self._convert_value(column, parameters, is_qualified)
+        values = [
+            self._convert_value(val, parameters, is_qualified)
+            for val in val_list
+            if val is not None
+        ]
+        tests = []
+
+        if values:
+            tests.append(f"{column_string} {operator} ( {', '.join(values)} )")
+
+        if len(values) < len(val_list):
+            tests.append(f"{column_string} {null_test}")
+
+        return f" {conjunction} ".join(tests)
 
     def get_IsNotNull_string(
         self,
@@ -656,6 +678,9 @@ class Dialect(ABC):
         :param is_qualified: whether to qualify the columns with their table
         :returns: the SQL of the clause
         """
+        if clause.rhs is None:
+            return self._convert_value(clause.lhs, parameters, is_qualified) + " IS NOT NULL"
+
         return " != ".join(
             (
                 self._convert_value(clause.lhs, parameters, is_qualified),
@@ -681,15 +706,12 @@ class Dialect(ABC):
         if not clause.val_list:
             return "1 = 1"
 
-        return " ".join(
-            (
-                self._convert_value(clause.column, parameters, is_qualified),
-                "NOT IN (",
-                ", ".join(
-                    [self._convert_value(val, parameters, is_qualified) for val in clause.val_list]
-                ),
-                ")",
-            )
+        return self._get_list_string(
+            clause.column,
+            clause.val_list,
+            ("NOT IN", "AND", "IS NOT NULL"),
+            parameters,
+            is_qualified,
         )
 
     def get_NotLike_string(
@@ -1031,20 +1053,27 @@ class Dialect(ABC):
         identity_string: str,
         type_string: str = "NULL",
         unicode_string: str = "NULL",
+        default_string: str = "c.COLUMN_DEFAULT",
+        key_string: str | None = None,
+        catalog: str = "",
     ) -> str:
         """Get the SQL which reads the columns of a table from the information schema."""
-        return f"""SELECT c.column_name, c.data_type, c.character_maximum_length,
-c.numeric_precision, c.numeric_scale, c.is_nullable, c.column_default,
-(SELECT COUNT(*) FROM information_schema.table_constraints tc
-JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
-AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
-WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-AND k.table_name = c.table_name AND k.column_name = c.column_name),
+        # A database of SQL Server may tell upper from lower case in these names.
+        if key_string is None:
+            key_string = f"""(SELECT COUNT(*) FROM {catalog}INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+JOIN {catalog}INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+AND k.TABLE_SCHEMA = tc.TABLE_SCHEMA AND k.TABLE_NAME = tc.TABLE_NAME
+WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' AND k.TABLE_SCHEMA = c.TABLE_SCHEMA
+AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME)"""
+
+        return f"""SELECT c.COLUMN_NAME, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH,
+c.NUMERIC_PRECISION, c.NUMERIC_SCALE, c.IS_NULLABLE, {default_string},
+{key_string},
 {identity_string}, {type_string}, {unicode_string}
-FROM information_schema.columns c
-WHERE c.table_name = {self.get_literal_string(table.table_name)}
-AND c.table_schema = {schema_string}
-ORDER BY c.ordinal_position"""
+FROM {catalog}INFORMATION_SCHEMA.COLUMNS c
+WHERE c.TABLE_NAME = {self.get_literal_string(table.table_name)}
+AND c.TABLE_SCHEMA = {schema_string}
+ORDER BY c.ORDINAL_POSITION"""
 
     def _get_reflected_type(
         self,
@@ -1132,8 +1161,8 @@ ORDER BY c.ordinal_position"""
         """Add a column read from the database to a table."""
         common: dict[str, Any] = {
             "column_name": column_name,
-            # Identity and key columns have no default value of their own.
-            "default_value": None if (is_identity or is_primary_key) else default_value,
+            # The database generates the values of an identity column.
+            "default_value": None if is_identity and kind == "integer" else default_value,
             "is_primary_key": is_primary_key,
             "is_required": is_required,
         }
@@ -1161,7 +1190,11 @@ ORDER BY c.ordinal_position"""
         elif kind == "boolean":
             table.append_boolean_column(**common)
         elif kind == "decimal":
-            table.append_decimal_column(precision=precision or 18, scale=scale or 0, **common)
+            if precision is None:
+                # PostgreSQL and SQLite have decimal numbers without a limit.
+                precision, scale = 38, 18
+
+            table.append_decimal_column(precision=precision, scale=scale or 0, **common)
         elif kind == "binary":
             table.append_binary_column(**common)
         else:
@@ -1220,6 +1253,14 @@ ORDER BY c.ordinal_position"""
 
         return order_ar
 
+    def _get_union_select_string(self, query: Select, parameters: list[Any] | None) -> str:
+        """Get the SQL of a select query which a union reads from."""
+        if query.limit is None and query.offset is None:
+            # The order has no effect here, and SQL Server rejects it.
+            return self._get_select_string(query, parameters, is_ordered=False)
+
+        return self.get_query_string(query, parameters)
+
     def get_Select_table_string(self, query: Select, parameters: list[Any] | None = None) -> str:
         """Get the SQL which reads rows of a table.
 
@@ -1228,8 +1269,20 @@ ORDER BY c.ordinal_position"""
             conditions. Without it, the values are written into the SQL.
         :returns: the SQL statement
         """
+        return self._get_select_string(query, parameters, is_ordered=True)
+
+    def _get_select_string(
+        self,
+        query: Select,
+        parameters: list[Any] | None,
+        is_ordered: bool,
+    ) -> str:
         is_qualified = bool(query.joins)
-        order_ar = self._get_order_by_strings(query.ascend_by, query.descend_by, is_qualified)
+        order_ar = (
+            self._get_order_by_strings(query.ascend_by, query.descend_by, is_qualified)
+            if is_ordered
+            else []
+        )
         limit_prefix, limit_suffix = self._get_limit_strings(
             query.limit, query.offset, bool(order_ar)
         )
@@ -1250,7 +1303,7 @@ ORDER BY c.ordinal_position"""
                 self.get_clause_string(join.condition, parameters, is_qualified),
             ]
 
-        if query.condition:
+        if query.condition is not None:
             sql_ar += [
                 "WHERE",
                 self.get_clause_string(query.condition, parameters, is_qualified),
@@ -1262,7 +1315,7 @@ ORDER BY c.ordinal_position"""
                 ", ".join(self.get_column_qualifier(col, is_qualified) for col in query.group_by),
             ]
 
-        if query.having:
+        if query.having is not None:
             sql_ar += [
                 "HAVING",
                 self.get_clause_string(query.having, parameters, is_qualified),
@@ -1295,7 +1348,7 @@ ORDER BY c.ordinal_position"""
             self.get_table_qualifier(query.table),
         ]
 
-        if query.condition:
+        if query.condition is not None:
             sql_ar += [
                 "WHERE",
                 self.get_clause_string(query.condition, parameters),
@@ -1340,11 +1393,11 @@ ORDER BY c.ordinal_position"""
                 "SELECT",
                 ",\n".join(self.get_column_qualifier(col) for col in columns),
                 "FROM",
-                "(\n" + self.get_query_string(select, parameters) + "\n)",
+                "(\n" + self._get_union_select_string(select, parameters) + "\n)",
                 self.quote_identifier(table.table_name),
             ]
 
-            if query.condition:
+            if query.condition is not None:
                 # The condition uses the columns of the first table.
                 condition = query.condition.replace_columns(query.columns_list[0], columns)
                 sql_ar += ["WHERE", self.get_clause_string(condition, parameters)]

@@ -21,6 +21,8 @@ Added
 * ``append_json_column()``, a column which holds JSON, given and read as
   dictionaries, lists, strings, numbers and booleans.
 * ``reflect()`` reads columns of these types.
+* ``Column.get_operand()``, which converts a value that a column is compared
+  with. A JSON column writes it as JSON.
 * A figure in the README.
 * ``Clause.get_columns()``, the columns which a clause uses, and
   ``Clause.replace_columns()``, a copy of a clause which uses other columns.
@@ -36,6 +38,30 @@ Changed
   set of the column on MySQL, is one of Unicode.
 * With SQLite, storing a decimal number which has more digits than SQLite can
   keep raises ``InvalidArgumentError``. It was rounded without an error.
+* Using a condition with ``and``, ``or``, ``not``, ``in`` or in a chained
+  comparison raises ``TypeError``. One of the conditions was dropped without
+  an error, so a query could read, change or delete the wrong rows. Use ``&``,
+  ``|`` and ``~``.
+* ``column == None`` and ``column != None`` look for null values, and so does a
+  ``None`` in ``is_in_list()`` and ``is_not_in_list()``. They held for no row.
+* ``Column.table`` is the table itself instead of a proxy, and raises
+  ``InvalidArgumentError`` if no variable holds the table any more.
+* A table refuses a column which was made for another table, and a second
+  column of the same name. A foreign key refuses reference columns of
+  different tables.
+* A primary key can have a default value.
+* A query keeps the columns which the table had when it was created. Selecting
+  from a table without columns, or updating with an empty list of columns,
+  raises ``InvalidArgumentError``.
+* Tables are created with ``datetime(6)`` on MySQL and ``datetime2`` on SQL
+  Server, which keep the microseconds. ``datetime`` rounded them.
+* With SQLite, text which is not a number is refused by a decimal column. It
+  was stored and could not be read.
+* ``reflect()`` reads a decimal column without a precision as (38, 18) instead
+  of (18, 0), unsigned integers of MySQL as the next larger size, and
+  ``serial`` columns of PostgreSQL as identity columns.
+* The sorting of a select query inside a union is left out, because it has no
+  effect there and SQL Server rejects it. With a limit it is kept.
 
 Fixed
 ~~~~~
@@ -68,6 +94,30 @@ Fixed
   default schema of the user when it has none, instead of in every schema.
 * On PostgreSQL, ``reflect()`` no longer mixes up foreign keys of different
   tables which have the same name.
+* On PostgreSQL, dropping an index uses the schema of its table. It could drop
+  an index of the same name of another table.
+* On PostgreSQL, ``reflect()`` finds the primary key for a user who can only
+  read the table.
+* On MySQL, ``reflect()`` keeps the quotes of default values, so that the table
+  can be created again.
+* ``reflect()`` keeps the default value of a primary key.
+* When a commit fails, the transaction is rolled back. The client said that no
+  transaction was open while the database still had one, and later changes
+  were lost.
+* An error inside ``transaction()`` is raised even if the block has already
+  ended the transaction.
+* ``execute_many()`` accepts an empty list.
+* With SQLite, names can contain a ``]``, an identity column which is not the
+  only primary key raises ``InvalidArgumentError`` instead of an error of the
+  database, and a foreign key to a missing table no longer makes
+  ``reflect()`` fail.
+* On SQL Server, strings with characters outside ASCII are shown and written
+  as defaults with the prefix ``N``, the database of a table is used
+  everywhere, a character column of more than 8000 characters is created as
+  ``varchar(max)``, a limit of 0 works with an offset, and catalogs are found
+  in databases with a case-sensitive collation.
+* An unknown name of a library or a dialect raises ``InvalidArgumentError``
+  instead of ``KeyError``.
 
 3.0.0 (2026-11-25)
 ------------------

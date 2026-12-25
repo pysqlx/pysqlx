@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 if TYPE_CHECKING:
     from ..column import Column
@@ -14,11 +14,19 @@ if TYPE_CHECKING:
 class Clause(ABC):
     """Base class of the logical clauses.
 
-    Clauses are combined with ``&`` and ``|`` and negated with ``~``.
+    Clauses are combined with ``&`` and ``|`` and negated with ``~``. Python's
+    ``and``, ``or`` and ``not``, and comparisons such as ``1 < column < 5``,
+    would drop a clause, so they raise ``TypeError``.
     """
 
     def __init__(self) -> None:
         super().__init__()
+
+    def __bool__(self) -> NoReturn:
+        raise TypeError(
+            "a condition is neither true nor false: combine conditions with &, | and ~ "
+            "instead of and, or and not, and write 1 < column < 5 as two conditions"
+        )
 
     def __and__(self, other: Clause) -> Clause:
         from .and_ import And
@@ -37,7 +45,8 @@ class Clause(ABC):
     def get_not_clause(self) -> Clause:
         """Create the negation of the clause.
 
-        :returns: a clause which holds exactly when this one does not
+        :returns: a clause which holds when this one does not. As in SQL,
+            neither holds when the value which is compared is null.
         """
 
     def get_columns(self) -> list[Column]:

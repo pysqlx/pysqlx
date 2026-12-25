@@ -55,7 +55,8 @@ A transaction can also be controlled step by step:
 ``is_in_transaction`` tells whether a transaction is open. A client has one
 transaction at a time: starting a second one, or committing without one,
 raises :py:class:`~pysqlx.exceptions.TransactionError`. Closing a client
-rolls back its open transaction.
+rolls back its open transaction. If the database refuses to commit, the
+transaction is rolled back and the error is raised.
 
 .. note::
 

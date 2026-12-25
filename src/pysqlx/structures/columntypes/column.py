@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import weakref
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
@@ -36,7 +37,8 @@ class Column(Structure):
     Comparing a column with a value using ``==``, ``!=``, ``>``, ``>=``,
     ``<`` or ``<=`` creates a clause to use as the condition of a query.
     Because of that, use ``is`` to check whether two variables hold the same
-    column.
+    column. ``== None`` and ``!= None`` test for null, like
+    :py:meth:`is_null` and :py:meth:`is_not_null`.
 
     The default value is written into the SQL as it is, so a string needs
     its own quotes: ``default_value="'new'"``.
@@ -49,8 +51,8 @@ class Column(Structure):
     :param is_primary_key: whether the column is part of the primary key
     :param is_required: whether the column rejects null values. Identity
         and primary key columns always do.
-    :raises InvalidArgumentError: if an identity or primary key column is
-        given a default value
+    :raises InvalidArgumentError: if an identity column is given a default
+        value
     """
 
     def __init__(
@@ -67,11 +69,12 @@ class Column(Structure):
         if is_identity or is_primary_key:
             is_required = True
 
-        if default_value is not None and any((is_identity, is_primary_key)):
+        if default_value is not None and is_identity:
             raise InvalidArgumentError("invalid default value settings")
 
         self.__column_name = column_name
-        self.__table = table
+        # A table holds its columns, so they only refer to it weakly.
+        self.__table = weakref.ref(table)
         self.__default_value = default_value
         self.__is_identity = is_identity
         self.__is_primary_key = is_primary_key
@@ -84,8 +87,16 @@ class Column(Structure):
 
     @property
     def table(self) -> Table:
-        """Table which the column belongs to."""
-        return self.__table
+        """Table which the column belongs to.
+
+        :raises InvalidArgumentError: if no variable holds the table any more
+        """
+        table = self.__table()
+
+        if table is None:
+            raise InvalidArgumentError(f'the table of column "{self.column_name}" is gone')
+
+        return table
 
     @property
     def default_value(self) -> Any:
@@ -116,7 +127,7 @@ class Column(Structure):
         :returns: the copy
         """
         column = copy.copy(self)
-        column.__table = table
+        column.__table = weakref.ref(table)
         return column
 
     def get_index(self) -> int:
