@@ -230,6 +230,14 @@ SQL Server on macOS uses an Intel runner (2026-11-25)
    does not work on the Intel runner. macOS runners are scarce, so the unit
    tests only run the oldest and the newest version of Python there.
 
+Tools for the Intel runner are downloaded (2026-12-25)
+   On an Intel Mac, the scripts install Docker's client, Lima, Colima and the
+   ODBC driver from the files which their projects publish, pinned by version
+   and hash. Other Macs use Homebrew.
+
+   *Why:* Homebrew stopped building packages for Intel, and compiling them
+   took most of the time of the job. A newer version is entered by hand.
+
 The tests on macOS are optional (2026-12-16)
    They are in their own workflow, ``tests-macos.yml``, which runs for pull
    requests and daily like Tests, but is not required to merge.
