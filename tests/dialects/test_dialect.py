@@ -22,7 +22,9 @@ def test_dialect_literals() -> None:
     assert dialect.get_literal_string(1.5) == "1.5"
     assert dialect.get_literal_string(Decimal("1.50")) == "'1.50'"
     assert dialect.get_literal_string(date(2024, 1, 2)) == "'2024-01-02'"
-    assert dialect.get_literal_string(datetime(2024, 1, 2, 3, 4, 5)) == "'2024-01-02 03:04:05'"
+    assert dialect.get_literal_string(datetime(2024, 1, 2, 3, 4, 5, 678)) == (
+        "'2024-01-02 03:04:05.000678'"
+    )
 
 
 def test_dialect_unsupported_structure() -> None:

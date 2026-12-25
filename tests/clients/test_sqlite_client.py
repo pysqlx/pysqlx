@@ -1,5 +1,6 @@
 import csv
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -222,6 +223,54 @@ def test_sqlite_client_union(sqlite_client: SqliteClient) -> None:
 
 def test_sqlite_scenario(sqlite_client: SqliteClient) -> None:
     run_scenario(sqlite_client)
+
+
+def test_sqlite_microseconds_in_query_string(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="events")
+    created = table.append_datetime_column(column_name="created")
+    value = datetime(2024, 1, 2, 3, 4, 5, 678900)
+
+    client.create(table).execute()
+    client.insert(table).execute(parameters=(value,))
+
+    query = client.select(table, condition=created == value)
+    query_string = client.get_query_string(query)
+
+    assert query.execute() == ((value,),)
+    assert "'2024-01-02 03:04:05.678900'" in query_string
+
+    # The SQL shown for reading finds the same row as the query.
+    rows = client._connection.execute(query_string).fetchall()
+    assert rows == [("2024-01-02 03:04:05.678900",)]
+
+
+def test_sqlite_decimal_digits(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="amounts")
+    amount = table.append_decimal_column(column_name="amount", precision=20, scale=3)
+    values = [
+        Decimal("999999999999.998"),
+        Decimal("999999999999.999"),
+        Decimal("-0.001"),
+        Decimal("9.500"),
+        Decimal("10"),
+    ]
+
+    client.create(table).execute()
+    client.insert(table).execute_many(parameters_list=[(value,) for value in values])
+
+    # Up to 15 significant digits, the values are kept, compared and sorted exactly.
+    rows = client.select(table, ascend_by=[amount]).execute()
+    assert rows == tuple((value,) for value in sorted(values))
+
+    for value in values:
+        assert client.select(table, condition=amount == value).execute() == ((value,),)
+
+    # SQLite rounds a value with more digits when it stores it, as the guide says.
+    client.truncate(table).execute()
+    client.insert(table).execute(parameters=(Decimal("12345678901234567.891"),))
+    assert client.select(table).execute() != ((Decimal("12345678901234567.891"),),)
 
 
 def test_sqlite_defaults(tmp_path: Path) -> None:

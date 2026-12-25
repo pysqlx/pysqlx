@@ -190,7 +190,7 @@ class Dialect(ABC):
         return self.get_literal_string(str(val))
 
     def _get_datetime_string(self, val: datetime) -> str:
-        return val.isoformat(sep=" ", timespec="seconds")
+        return val.isoformat(sep=" ")
 
     def _get_boolean_string(self, val: bool) -> str:
         return "1" if val else "0"

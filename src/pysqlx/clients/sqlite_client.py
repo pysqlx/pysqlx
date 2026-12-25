@@ -76,8 +76,9 @@ def _get_connection(
 class SqliteClient(Client):
     """Client for a SQLite database, using the ``sqlite3`` module.
 
-    Dates, dates with a time and decimal numbers are stored as text, and
-    booleans as integers. They are converted back when they are read from a
+    Dates and dates with a time are stored as text, booleans as integers, and
+    decimal numbers as integers or floating point numbers, which keep 15
+    significant digits. They are converted back when they are read from a
     column of the matching type.
 
     :param directory_path: the directory of the database file. Without it,

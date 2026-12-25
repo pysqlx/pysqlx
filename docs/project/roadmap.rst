@@ -33,6 +33,22 @@ To decide
 * **Default values.** The ``default_value`` of a column is written into the
   SQL as it is. Accepting a Python value, written as an escaped literal,
   would be safer, but changes what a string means.
+* **Decimal numbers on SQLite.** A column declared as ``decimal`` has the
+  numeric affinity of SQLite, which turns the text sent by the client into an
+  integer or a floating point number. Numbers with more than 15 significant
+  digits are rounded when they are stored, so a collation or a function
+  cannot bring the digits back. The guide describes the limit. The options:
+
+  * Keep it as it is.
+  * Raise an error for a value which would be rounded. No digit is lost
+    silently, and files do not change, but code which works today can fail.
+  * Declare new columns with a type of text affinity, with a collation and
+    aggregates registered by the client. This is exact, but other programs
+    cannot sort, compare or index such a column without the collation, and
+    existing tables stay as they are or must be converted.
+  * Store new columns as integers scaled by ``scale``. This is exact up to 18
+    digits and sorts everywhere, but other programs see ``1050`` for
+    ``10.50``, and the client must tell the columns of old files apart.
 
 Known defects
 -------------
@@ -48,11 +64,6 @@ Known defects
   its name alone, in every schema.
 * **Foreign keys with the same name on PostgreSQL.** ``reflect()`` can mix
   up two foreign keys of different tables which have the same name.
-* **Decimal numbers on SQLite.** They are stored as text and compared as
-  floating point numbers, so large or precise values lose digits.
-* **Dates in the SQL shown for reading.** With SQLite,
-  ``get_query_string()`` shows a date and time without its microseconds,
-  while the value which is executed keeps them.
 
 Features
 --------
@@ -66,6 +77,5 @@ Features
 Project
 -------
 
-* A figure in the README, which needs a PNG as PyPI does not show SVG.
 * Tests of the PostgreSQL and MySQL clients on Windows and macOS, if their
   libraries ever behave differently there.

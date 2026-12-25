@@ -14,6 +14,15 @@ Added
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
 * ``ascend_by`` and ``descend_by`` of a select query accept aggregates, to
   sort groups of rows, for example the customers by the sum of their orders.
+* A figure in the README.
+
+Fixed
+~~~~~
+
+* ``get_query_string()`` shows the microseconds of a date and time with
+  SQLite, PostgreSQL and MySQL, as in the value which is executed.
+* The guide describes how SQLite stores decimal numbers, which are rounded
+  beyond 15 significant digits. It said that they are stored as text.
 
 3.0.0 (2026-11-25)
 ------------------
