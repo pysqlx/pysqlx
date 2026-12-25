@@ -40,7 +40,7 @@ class Index(Structure):
 
         self.__index_name = index_name
         self.__table = table
-        self.__columns = columns
+        self.__columns = tuple(columns)
         self.__is_unique = is_unique
 
     @property

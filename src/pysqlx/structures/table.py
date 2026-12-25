@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import weakref
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any, Self
 
@@ -76,10 +75,6 @@ class Table(Structure):
         """Schema which the table belongs to, or ``None``."""
         return self.__schema
 
-    def _get_self(self) -> Table:
-        """Give the table itself, when reached through the weak reference of a column."""
-        return self
-
     @property
     def alias_name(self) -> str | None:
         """Name which stands for the table in a select query, or ``None``."""
@@ -101,7 +96,7 @@ class Table(Structure):
 
         table = Table(table_name=self.table_name, database=self.database, schema=self.schema)
         table.__alias_name = alias_name
-        table.__cols = [column.copy_to(weakref.proxy(table)) for column in self.__cols]
+        table.__cols = [column.copy_to(table) for column in self.__cols]
 
         return table
 
@@ -185,14 +180,17 @@ class Table(Structure):
         :param col_obj: the column, which must have been created for this
             table
         :returns: the column
-        :raises InvalidArgumentError: if the object is not a column or
-            belongs to another table
+        :raises InvalidArgumentError: if the object is not a column, belongs
+            to another table, or has the name of a column of the table
         """
         if not isinstance(col_obj, Column):
             raise InvalidArgumentError("invalid column object")
 
-        if col_obj.table.table_name != self.table_name:
+        if col_obj.table is not self:
             raise InvalidArgumentError("column belongs to another table")
+
+        if any(col.column_name == col_obj.column_name for col in self.__cols):
+            raise InvalidArgumentError(f'table has two columns "{col_obj.column_name}"')
 
         self.__cols.append(col_obj)
 
@@ -232,7 +230,7 @@ class Table(Structure):
         """
         column = CharStringColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             is_unicode=is_unicode,
             is_fixed=is_fixed,
             size=size,
@@ -260,7 +258,7 @@ class Table(Structure):
         """
         column = DatetimeColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             default_value=default_value,
             is_primary_key=is_primary_key,
             is_required=is_required,
@@ -287,7 +285,7 @@ class Table(Structure):
         """
         column = FloatColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             is_double=is_double,
             default_value=default_value,
             is_primary_key=is_primary_key,
@@ -318,7 +316,7 @@ class Table(Structure):
         """
         column = IntegerColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             n_bytes=n_bytes,
             default_value=default_value,
             is_identity=is_identity,
@@ -347,7 +345,7 @@ class Table(Structure):
         """
         column = TextColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             is_unicode=is_unicode,
             default_value=default_value,
             is_primary_key=is_primary_key,
@@ -373,7 +371,7 @@ class Table(Structure):
         """
         column = BooleanColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             default_value=default_value,
             is_primary_key=is_primary_key,
             is_required=is_required,
@@ -398,7 +396,7 @@ class Table(Structure):
         """
         column = DateColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             default_value=default_value,
             is_primary_key=is_primary_key,
             is_required=is_required,
@@ -423,7 +421,7 @@ class Table(Structure):
         """
         column = TimeColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             default_value=default_value,
             is_primary_key=is_primary_key,
             is_required=is_required,
@@ -448,7 +446,7 @@ class Table(Structure):
         """
         column = UuidColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             default_value=default_value,
             is_primary_key=is_primary_key,
             is_required=is_required,
@@ -473,7 +471,7 @@ class Table(Structure):
         """
         column = JsonColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             default_value=default_value,
             is_primary_key=is_primary_key,
             is_required=is_required,
@@ -502,7 +500,7 @@ class Table(Structure):
         """
         column = DecimalColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             precision=precision,
             scale=scale,
             default_value=default_value,
@@ -529,7 +527,7 @@ class Table(Structure):
         """
         column = BinaryColumn(
             column_name=column_name,
-            table=weakref.proxy(self),
+            table=self,
             default_value=default_value,
             is_primary_key=is_primary_key,
             is_required=is_required,

@@ -212,4 +212,22 @@ The clients hide most differences. These remain:
   :py:class:`~datetime.timedelta`.
 * MySQL ends an open transaction when a table is created or dropped.
 * PostgreSQL compares strings with ``is_like()`` case-sensitively. MySQL and
-  SQL Server usually do not.
+  SQL Server usually do not, and SQLite ignores the case of the letters A to Z
+  only.
+* To look for a ``%`` or a ``_`` itself with ``is_like()``, write a backslash
+  before it on PostgreSQL and MySQL, and put it into brackets on SQL Server, as
+  in ``[%]``. SQLite has no way to do so without an ``ESCAPE`` clause, which
+  the package does not write.
+* ``truncate()`` starts the values of an identity column again on MySQL and SQL
+  Server, but not on PostgreSQL and SQLite. PostgreSQL, MySQL and SQL Server
+  refuse to truncate a table which a foreign key refers to, even if it is
+  empty. SQLite refuses only if rows refer to it.
+* ``exists()`` finds views as well as tables on PostgreSQL and MySQL, and only
+  tables on SQLite and SQL Server.
+* A table without a schema is looked for in the current schema by ``exists()``
+  and ``reflect()``. PostgreSQL also finds tables of the other schemas of the
+  search path in the other queries.
+* SQLite ignores the schema and the database of a table.
+* The databases store dates with a time to the microsecond, except for columns
+  which another program created with fewer digits, such as ``datetime`` on
+  MySQL and SQL Server, which round.

@@ -33,9 +33,9 @@ Comparisons
      - ``[customer] LIKE 'A%'``
    * - ``customer.is_not_like("A%")``
      - ``[customer] NOT LIKE 'A%'``
-   * - ``placed.is_null()``
+   * - ``placed.is_null()``, ``placed == None``
      - ``[placed] IS NULL``
-   * - ``placed.is_not_null()``
+   * - ``placed.is_not_null()``, ``placed != None``
      - ``[placed] IS NOT NULL``
 
 A value can be anything which the database accepts for the column: a string,
@@ -44,8 +44,12 @@ a number, a :py:class:`~datetime.datetime`, a :py:class:`~datetime.date`, a
 :py:class:`~uuid.UUID`, a boolean or :py:class:`bytes`. It can also be another
 column.
 
-To look for null values, use ``is_null()``: in SQL, nothing is equal to null,
-so ``column == None`` never holds.
+In SQL, nothing is equal to null, and nothing differs from it: ``customer !=
+"Ada"`` does not hold for a row without a customer. Comparing with ``None``
+looks for null values, as ``is_null()`` and ``is_not_null()`` do, and so does a
+``None`` in the list of ``is_in_list()`` and ``is_not_in_list()``. This only
+concerns a ``None`` which is written in the condition. A column which is null
+is not equal to another one which is null.
 
 A list can be empty: ``is_in_list(())`` holds for no row and
 ``is_not_in_list(())`` for every row.
@@ -60,6 +64,10 @@ Combining conditions
 
 Use ``&`` for *and*, ``|`` for *or* and ``~`` for *not*. These operators bind
 more tightly than comparisons, so each comparison needs its own parentheses.
+
+Python does not let a package change what ``and``, ``or``, ``not``, ``in`` and
+chained comparisons such as ``10 < total < 50`` mean. Using them with
+conditions raises :py:class:`TypeError`.
 
 .. code-block:: python
 

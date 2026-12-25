@@ -51,7 +51,7 @@ class IntegerColumn(Column):
             is_required=is_required,
         )
 
-        if not (isinstance(n_bytes, int)):
+        if isinstance(n_bytes, bool) or not isinstance(n_bytes, int):
             raise InvalidArgumentError(f'invalid n_bytes "{n_bytes}"')
         if n_bytes not in _valid_bytes:
             raise InvalidArgumentError(f'invalid n_bytes "{n_bytes}"')

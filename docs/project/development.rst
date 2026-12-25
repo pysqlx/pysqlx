@@ -51,7 +51,7 @@ Run ``make`` without arguments to list the targets.
    * - ``make coverage``
      - run the tests in parallel with a coverage report
    * - ``make check``
-     - run every check that CI runs
+     - run every check that CI runs without a database server
    * - ``make servers-up``
      - start throwaway PostgreSQL and MySQL servers with Docker
    * - ``make test-servers``
@@ -257,9 +257,9 @@ git tag of the release: the tag ``v1.0.2`` gives the version ``1.0.2``.
 To release, rename the "Unreleased" section of ``docs/project/changelog.rst``
 to the new version and its date, merge that change, and create a GitHub
 release on ``master`` with a new tag of the form ``vX.Y.Z``. Publishing the
-release runs the ``Publish`` workflow, which builds the distributions, checks
-that their version matches the tag and uploads them to PyPI using trusted
-publishing.
+release runs the ``Publish`` workflow. Its first job builds the distributions
+and checks that their version matches the tag. The second one uploads them to
+PyPI using trusted publishing.
 
 Between releases the version is derived from the most recent tag and the
 number of commits since, for example ``1.0.3.dev3+g1a2b3c4``.

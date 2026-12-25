@@ -25,7 +25,8 @@ class Update(Query):
     :param columns: the columns to change. All columns of the table by
         default.
     :param condition: the condition which the changed rows satisfy
-    :raises InvalidArgumentError: if the columns or the condition are invalid
+    :raises InvalidArgumentError: if the columns are empty or invalid, or if the
+        condition is invalid
     """
 
     def __init__(
@@ -37,8 +38,11 @@ class Update(Query):
     ) -> None:
         super().__init__(client=client)
 
-        if not columns:
+        if columns is None:
             columns = table.columns
+
+        if len(columns) < 1:
+            raise InvalidArgumentError("empty columns")
 
         if not check_cols(columns, table.columns):
             raise InvalidArgumentError("invalid columns")
@@ -46,7 +50,7 @@ class Update(Query):
         check_clause(condition, table.columns, "condition")
 
         self.__table = table
-        self.__columns = columns
+        self.__columns = tuple(columns)
         self.__condition = condition
 
     @property

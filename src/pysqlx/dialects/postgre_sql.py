@@ -3,7 +3,7 @@
 from typing import Any, cast
 
 from .._compat import override
-from ..queries import Exists, Reflect
+from ..queries import Drop, Exists, Reflect
 from ..structures import (
     BinaryColumn,
     BooleanColumn,
@@ -125,6 +125,17 @@ class PostgreSql(Dialect):
         return self._get_declaration_string(column, type_string="jsonb")
 
     @override
+    def get_Drop_index_string(self, query: Drop, parameters: list[Any] | None = None) -> str:
+        index = cast(Index, query.structure)
+        name = self.quote_identifier(index.index_name)
+
+        # An index is in the schema of its table.
+        if index.table.schema:
+            name = self.quote_identifier(index.table.schema.schema_name) + "." + name
+
+        return f"DROP INDEX {name}"
+
+    @override
     def get_Exists_database_string(self, query: Exists, parameters: list[Any] | None = None) -> str:
         database = cast(Database, query.structure)
 
@@ -173,7 +184,18 @@ class PostgreSql(Dialect):
                 if table.schema
                 else "current_schema()"
             ),
-            identity_string="CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END",
+            # A serial column takes its values from a sequence of its own.
+            identity_string=(
+                "CASE WHEN c.is_identity = 'YES' OR c.column_default LIKE 'nextval(%'"
+                " THEN 1 ELSE 0 END"
+            ),
+            # The information schema hides the keys from users who can only select.
+            key_string="""(SELECT COUNT(*) FROM pg_index i
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey)
+WHERE i.indisprimary AND n.nspname = c.table_schema
+AND t.relname = c.table_name AND a.attname = c.column_name)""",
             # The encoding belongs to the database, not to the column.
             unicode_string="CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END",
         )

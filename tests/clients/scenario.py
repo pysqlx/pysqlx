@@ -27,7 +27,7 @@ ROWS = (
         Decimal("10.50"),
         b"\x00\x01\xff",
         "it's 100% \\ done",
-        datetime(2024, 1, 5, 8, 30, 0),
+        datetime(2024, 1, 5, 8, 30, 0, 123456),
         1.5,
     ),
     (
@@ -168,6 +168,12 @@ def run_scenario(client: Client) -> None:
     assert sorted_ids(balance > Decimal("5")) == [1, 3]
     assert sorted_ids(joined.is_null()) == [3]
     assert sorted_ids(joined.is_not_null()) == [1, 2]
+    assert sorted_ids(joined == None) == [3]  # noqa: E711
+    assert sorted_ids(joined != None) == [1, 2]  # noqa: E711
+    assert sorted_ids(joined.is_in_list((date(2024, 1, 5), None))) == [1, 3]
+    assert sorted_ids(joined.is_not_in_list((date(2024, 1, 5), None))) == [2]
+    assert sorted_ids(joined.is_in_list((None,)) & (customer_id > 1)) == [3]
+    assert sorted_ids(created == datetime(2024, 1, 5, 8, 30, 0, 123456)) == [1]
     assert sorted_ids(joined < date(2024, 1, 31)) == [1]
     assert sorted_ids(created >= datetime(2024, 2, 1)) == [2]
     assert sorted_ids(is_active == True) == [1, 3]  # noqa: E712
@@ -182,6 +188,7 @@ def run_scenario(client: Client) -> None:
     assert ids(limit=1, offset=1, ascend_by=[customer_id]) == [2]
     assert ids(offset=2, ascend_by=[customer_id]) == [3]
     assert ids(limit=0, ascend_by=[customer_id]) == []
+    assert ids(limit=0, offset=1, ascend_by=[customer_id]) == []
 
     # Identity column and foreign key.
     client.insert(orders, columns=[order_customer, total]).execute_many(
@@ -194,7 +201,7 @@ def run_scenario(client: Client) -> None:
         (3, 2, 5.0),
     )
 
-    with pytest.raises(Exception):  # noqa: B017
+    with pytest.raises(Exception, match="(?i)foreign key"):
         client.insert(orders, columns=[order_customer, total]).execute(parameters=(99, 1.0))
 
     assert client.count_rows(orders).execute() == 3
@@ -210,7 +217,7 @@ def run_scenario(client: Client) -> None:
     assert client.select(orders, columns=[total.avg()]).execute()[0][0] == pytest.approx(35 / 3)
     assert client.select(customers, columns=[joined.count()]).execute() == ((2,),)
     assert client.select(customers, columns=[created.min(), joined.max()]).execute() == (
-        (datetime(2024, 1, 5, 8, 30, 0), date(2024, 2, 1)),
+        (datetime(2024, 1, 5, 8, 30, 0, 123456), date(2024, 2, 1)),
     )
 
     # Groups which satisfy a condition on an aggregate.
@@ -282,6 +289,32 @@ def run_scenario(client: Client) -> None:
         ascend_by=[name],
     ).execute() == (("Ada", 0), ("Grace", 1), ("O'Brien", 2))
 
+    # The rows without a match, of the joined table or of both.
+    def joined_rows(kind: str) -> set[tuple[object, ...]]:
+        query = client.select(
+            orders,
+            columns=[total, name],
+            joins=[
+                Join(
+                    table=customers,
+                    condition=(order_customer == customer_id) & (total < 15),
+                    kind=kind,
+                )
+            ],
+        )
+        return set(query.execute())
+
+    right_rows = {(10.0, "O'Brien"), (5.0, "Grace"), (None, "Ada")}
+
+    assert joined_rows("right") == right_rows
+
+    if client.dialect_name == "mysql":
+        # It takes the word for an alias of the first table.
+        with pytest.raises(Exception, match="Unknown column"):
+            joined_rows("full")
+    else:
+        assert joined_rows("full") == right_rows | {(20.0, None)}
+
     # Joined tables, and an alias, sorted by an aggregate.
     assert client.select(
         customers,
@@ -308,7 +341,12 @@ def run_scenario(client: Client) -> None:
     assert client.union(
         table_list=(customers, orders),
         query_list=(
-            client.select(customers, columns=[customer_id], condition=customer_id > 1),
+            client.select(
+                customers,
+                columns=[customer_id],
+                condition=customer_id > 1,
+                descend_by=[customer_id],
+            ),
             client.select(orders, columns=[order_customer], condition=total < 15),
         ),
         columns_list=((customer_id,), (order_customer,)),

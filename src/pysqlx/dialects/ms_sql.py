@@ -48,19 +48,42 @@ class MsSql(Dialect):
     def get_table_qualifier(self, table: Table) -> str:
         q_ar = []
 
-        if table.database and table.schema:
-            q_ar.append(table.database.database_name)
+        if table.database:
+            q_ar.append(self.quote_identifier(table.database.database_name))
 
         if table.schema:
-            q_ar.append(table.schema.schema_name)
+            q_ar.append(self.quote_identifier(table.schema.schema_name))
+        elif table.database:
+            # Nothing between the points stands for the default schema.
+            q_ar.append("")
 
-        q_ar.append(table.table_name)
+        q_ar.append(self.quote_identifier(table.table_name))
 
-        return ".".join(self.quote_identifier(x) for x in q_ar)
+        return ".".join(q_ar)
+
+    def _get_catalog(self, table: Table) -> str:
+        """Get what comes before the views which describe the database of a table."""
+        if table.database:
+            return self.quote_identifier(table.database.database_name) + "."
+
+        return ""
+
+    @override
+    def get_literal_string(self, val: object) -> str:
+        literal = super().get_literal_string(val)
+
+        # Without the prefix, the characters which the code page of the
+        # database lacks are lost.
+        if isinstance(val, str) and not val.isascii():
+            return "N" + literal
+
+        return literal
 
     @override
     def _get_datetime_string(self, val: datetime) -> str:
-        return val.isoformat(timespec="milliseconds")
+        # The type datetime, which tables of other programs use, takes no more
+        # than milliseconds.
+        return val.isoformat(timespec="microseconds" if val.microsecond % 1000 else "milliseconds")
 
     @override
     def _get_binary_string(self, val: bytes) -> str:
@@ -80,9 +103,12 @@ class MsSql(Dialect):
 
     @override
     def get_CharStringColumn_declaration(self, column: CharStringColumn) -> str:
+        # The largest sizes which the types can be given.
         if column.is_unicode and column.size > 4000:
-            # The largest size which nchar and nvarchar can be given.
             return self._get_declaration_string(column, "nvarchar(max)")
+
+        if column.size > 8000:
+            return self._get_declaration_string(column, "varchar(max)")
 
         type_string = ""
 
@@ -102,7 +128,7 @@ class MsSql(Dialect):
 
     @override
     def get_DatetimeColumn_declaration(self, column: DatetimeColumn) -> str:
-        return self._get_declaration_string(column, type_string="datetime")
+        return self._get_declaration_string(column, type_string="datetime2")
 
     @override
     def get_DecimalColumn_declaration(self, column: DecimalColumn) -> str:
@@ -170,8 +196,8 @@ else
         schema = cast(Schema, query.structure)
 
         return f"""if exists (
-    SELECT schema_name FROM information_schema.schemata
-    WHERE schema_name={self.get_literal_string(schema.schema_name)})
+    SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA
+    WHERE SCHEMA_NAME={self.get_literal_string(schema.schema_name)})
     SELECT 1 AS result;
 else
     SELECT 0 AS result;"""
@@ -181,7 +207,8 @@ else
         table = cast(Table, query.structure)
 
         return f"""if exists (
-    SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
+    SELECT 1 FROM {self._get_catalog(table)}INFORMATION_SCHEMA.TABLES
+    WHERE TABLE_TYPE='BASE TABLE'
     AND TABLE_NAME={self.get_literal_string(table.table_name)}
     AND TABLE_SCHEMA={self._get_schema_string(table)})
     SELECT 1 AS result;
@@ -200,7 +227,8 @@ else
         index = cast(Index, query.structure)
 
         return f"""if exists (
-    SELECT 1 FROM sys.indexes WHERE name={self.get_literal_string(index.index_name)}
+    SELECT 1 FROM {self._get_catalog(index.table)}sys.indexes
+    WHERE name={self.get_literal_string(index.index_name)}
     AND object_id=OBJECT_ID({self.get_literal_string(self.get_table_qualifier(index.table))}))
     SELECT 1 AS result;
 else
@@ -213,7 +241,8 @@ else
         offset: int | None,
         is_ordered: bool,
     ) -> tuple[str, str]:
-        if offset is None:
+        if offset is None or limit == 0:
+            # An offset cannot be followed by a limit of 0.
             return ("" if limit is None else f"TOP ({limit})"), ""
 
         if not is_ordered:
@@ -229,14 +258,17 @@ else
     @override
     def get_Reflect_table_string(self, query: Reflect, parameters: list[Any] | None = None) -> str:
         table = query.table
+        catalog = self._get_catalog(table)
+        name = self.get_literal_string(self.get_table_qualifier(table))
 
         return self._get_information_schema_string(
             table,
             schema_string=self._get_schema_string(table),
             identity_string=(
-                "COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' +"
-                " QUOTENAME(c.table_name)), c.column_name, 'IsIdentity')"
+                f"(SELECT COUNT(*) FROM {catalog}sys.identity_columns i"
+                f" WHERE i.object_id = OBJECT_ID({name}) AND i.name = c.COLUMN_NAME)"
             ),
+            catalog=catalog,
         )
 
     @override
@@ -299,31 +331,34 @@ else
     @override
     def get_foreign_keys_string(self, table: Table) -> str:
         name = self.get_literal_string(self.get_table_qualifier(table))
+        catalog = self._get_catalog(table)
 
         return f"""SELECT fk.name, pc.name,
-CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE SCHEMA_NAME(rt.schema_id) END,
+CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE rs.name END,
 rt.name, rc.name
-FROM sys.foreign_keys fk
-JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
-JOIN sys.tables pt ON pt.object_id = fk.parent_object_id
-JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id
+FROM {catalog}sys.foreign_keys fk
+JOIN {catalog}sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+JOIN {catalog}sys.tables pt ON pt.object_id = fk.parent_object_id
+JOIN {catalog}sys.columns pc ON pc.object_id = fkc.parent_object_id
 AND pc.column_id = fkc.parent_column_id
-JOIN sys.tables rt ON rt.object_id = fkc.referenced_object_id
-JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
+JOIN {catalog}sys.tables rt ON rt.object_id = fkc.referenced_object_id
+JOIN {catalog}sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
+JOIN {catalog}sys.schemas rs ON rs.schema_id = rt.schema_id
 WHERE fk.parent_object_id = OBJECT_ID({name})
 ORDER BY fk.name, fkc.constraint_column_id"""
 
     @override
     def get_indexes_string(self, table: Table) -> str:
         name = self.get_literal_string(self.get_table_qualifier(table))
+        catalog = self._get_catalog(table)
 
         # The types 1 and 2 are clustered and nonclustered. The key ordinal of
         # a column which is only included in the index is 0.
         return f"""SELECT i.name, c.name, i.is_unique
-FROM sys.indexes i
-JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+FROM {catalog}sys.indexes i
+JOIN {catalog}sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN {catalog}sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
 WHERE i.object_id = OBJECT_ID({name}) AND i.type IN (1, 2)
 AND i.is_primary_key = 0 AND i.has_filter = 0
 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0

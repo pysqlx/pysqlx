@@ -14,6 +14,7 @@ from pysqlx.structures import (
     JsonColumn,
     JsonValue,
     Table,
+    TextColumn,
     TimeColumn,
     UuidColumn,
 )
@@ -93,7 +94,71 @@ def test_table_invalid_columns() -> None:
         table.append_char_string_column(column_name="a", size="1")  # type: ignore[arg-type]
 
     with pytest.raises(InvalidArgumentError):
-        table.append_integer_column(column_name="a", default_value=0, is_primary_key=True)
+        table.append_integer_column(column_name="a", default_value=0, is_identity=True)
+
+    with pytest.raises(InvalidArgumentError):
+        table.append_char_string_column(column_name="a", size=0)
+
+    with pytest.raises(InvalidArgumentError):
+        table.append_integer_column(column_name="a", n_bytes=True)
+
+    with pytest.raises(InvalidArgumentError):
+        table.append_decimal_column(column_name="a", precision=True, scale=0)
+
+    with pytest.raises(InvalidArgumentError):
+        table.append_decimal_column(column_name="a", scale=True)
+
+    assert table.columns == []
+
+
+def test_table_columns_belong_to_one_table() -> None:
+    table = Table(table_name="t")
+    column = table.append_integer_column(column_name="a")
+    twin = Table(table_name="t")
+    twin_column = twin.append_integer_column(column_name="b")
+
+    assert column.table is table
+
+    for invalid in (column, twin_column, table.alias("x").columns[0]):
+        with pytest.raises(InvalidArgumentError):
+            table.append_column(invalid)
+
+    with pytest.raises(InvalidArgumentError, match='two columns "a"'):
+        table.append_text_column(column_name="a")
+
+    # What is made from the table of a column belongs to that table.
+    assert table.append_index(Index("i", column.table, [column])) in table.indexes
+
+    other = Table(table_name="other")
+    other_columns = [other.append_integer_column(column_name=name) for name in ("a", "b")]
+
+    with pytest.raises(InvalidArgumentError):
+        other.append_foreign_key(columns=other_columns, reference_columns=[column, twin_column])
+
+
+def test_table_append_columns() -> None:
+    table = Table(table_name="t")
+    columns = [
+        TextColumn(
+            column_name=name,
+            table=table,
+            is_unicode=False,
+            default_value=None,
+            is_primary_key=False,
+            is_required=False,
+        )
+        for name in ("a", "b")
+    ]
+
+    assert table.append_columns(columns) is table
+    assert [column.get_index() for column in columns] == [0, 1]
+
+
+def test_column_without_its_table() -> None:
+    column = Table(table_name="t").append_integer_column(column_name="a")
+
+    with pytest.raises(InvalidArgumentError, match='column "a" is gone'):
+        column.table  # noqa: B018
 
 
 def test_table_column_identity() -> None:

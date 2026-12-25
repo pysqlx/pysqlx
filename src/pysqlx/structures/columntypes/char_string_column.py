@@ -49,7 +49,7 @@ class CharStringColumn(Column):
             raise InvalidArgumentError(f'invalid is_unicode "{is_unicode}"')
         if not (isinstance(is_fixed, bool)):
             raise InvalidArgumentError(f'invalid is_fixed "{is_fixed}"')
-        if not (isinstance(size, int)):
+        if isinstance(size, bool) or not isinstance(size, int) or size < 1:
             raise InvalidArgumentError(f'invalid size "{size}"')
 
         self.__is_unicode = is_unicode

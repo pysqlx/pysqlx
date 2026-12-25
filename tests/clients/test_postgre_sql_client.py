@@ -6,7 +6,7 @@ import pytest
 
 from pysqlx.clients import ClientFactory, PostgreSqlClient
 from pysqlx.exceptions import ConnectionFailedError, InvalidArgumentError
-from pysqlx.structures import Schema, Table
+from pysqlx.structures import DecimalColumn, Index, Schema, Table
 
 from .scenario import describe_indexes, run_scenario
 
@@ -93,6 +93,26 @@ def test_postgresql_schema(postgresql_client: PostgreSqlClient) -> None:
 
     assert client.select(table, condition=column == 7).execute() == ((7,),)
 
+    # An index of the same name, in the default schema, is another one.
+    twin = Table(table_name="pysqlx_twin")
+    twin_column = twin.append_integer_column(column_name="a")
+
+    if client.exists(twin).execute():
+        client.drop(twin).execute()
+
+    client.create(twin).execute()
+
+    index = Index(index_name="pysqlx same", table=table, columns=[column])
+    twin_index = Index(index_name="pysqlx same", table=twin, columns=[twin_column])
+
+    client.create(index).execute()
+    client.create(twin_index).execute()
+    client.drop(index).execute()
+
+    assert client.exists(index).execute() is False
+    assert client.exists(twin_index).execute() is True
+
+    client.drop(twin).execute()
     client.drop(table).execute()
     client.drop(schema).execute()
 
@@ -156,3 +176,37 @@ def test_postgresql_indexes(postgresql_client: PostgreSqlClient) -> None:
         ("pysqlx_constraint", ["c", "a"], True),
         ("pysqlx_include", ["b"], False),
     ]
+
+
+def test_postgresql_reflected_copy(postgresql_client: PostgreSqlClient) -> None:
+    client = postgresql_client
+
+    for sql in (
+        "DROP TABLE IF EXISTS pysqlx_t",
+        "DROP ROLE IF EXISTS pysqlx_reader",
+        "CREATE TABLE pysqlx_t (a serial, b text DEFAULT 'x''y', c numeric, PRIMARY KEY (b, a))",
+        "CREATE ROLE pysqlx_reader",
+        "GRANT SELECT ON pysqlx_t TO pysqlx_reader",
+        "SET ROLE pysqlx_reader",
+    ):
+        client._execute(sql)
+
+    # A user who can only select sees the key as well.
+    table = client.reflect("pysqlx_t").execute()
+
+    client._execute("RESET ROLE")
+    client._execute("DROP TABLE pysqlx_t")
+    client._execute("DROP ROLE pysqlx_reader")
+
+    assert [col.is_primary_key for col in table.columns] == [True, True, False]
+    assert [col.is_identity for col in table.columns] == [True, False, False]
+    assert table.columns[1].default_value == "'x''y'::text"
+    assert isinstance(table.columns[2], DecimalColumn)
+    assert (table.columns[2].precision, table.columns[2].scale) == (38, 18)
+
+    client.create(table).execute()
+    client.insert(table, columns=[table.columns[2]]).execute(parameters=(1,))
+    rows = client.select(table).execute()
+    client.drop(table).execute()
+
+    assert rows == ((1, "x'y", 1),)

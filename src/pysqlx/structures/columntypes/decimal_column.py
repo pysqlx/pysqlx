@@ -43,10 +43,10 @@ class DecimalColumn(Column):
             is_required=is_required,
         )
 
-        if not isinstance(precision, int) or precision < 1:
+        if isinstance(precision, bool) or not isinstance(precision, int) or precision < 1:
             raise InvalidArgumentError(f'invalid precision "{precision}"')
 
-        if not isinstance(scale, int) or scale < 0 or scale > precision:
+        if isinstance(scale, bool) or not isinstance(scale, int) or not 0 <= scale <= precision:
             raise InvalidArgumentError(f'invalid scale "{scale}"')
 
         self.__precision = precision

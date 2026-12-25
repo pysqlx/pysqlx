@@ -1,5 +1,6 @@
 """MySQL dialect."""
 
+import re
 from typing import Any, cast
 
 from .._compat import override
@@ -37,6 +38,24 @@ _int_name_dict = {
 _unicode_character_sets = (
     "'utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030'"
 )
+
+
+_current_time_pattern = re.compile(
+    r"(CURRENT_TIMESTAMP|LOCALTIMESTAMP|LOCALTIME|NOW)(\(\s*\))?", re.IGNORECASE
+)
+
+# The information schema of MySQL gives a default value without the quotes of a
+# string and without the parentheses of an expression. MariaDB gives the SQL,
+# and "NULL" when there is none.
+_default_string = """CASE WHEN VERSION() LIKE '%MariaDB%' THEN NULLIF(c.column_default, 'NULL')
+WHEN c.column_default IS NULL THEN NULL
+WHEN c.column_default LIKE 'CURRENT_TIMESTAMP%' AND c.data_type IN ('datetime', 'timestamp')
+THEN c.column_default
+WHEN c.extra LIKE '%DEFAULT_GENERATED%'
+THEN CONCAT('(', REPLACE(c.column_default, CONCAT(CHAR(92), CHAR(39)), CHAR(39)), ')')
+WHEN c.data_type IN ('char', 'varchar', 'binary', 'varbinary', 'date', 'datetime', 'timestamp',
+'time') THEN QUOTE(c.column_default)
+ELSE c.column_default END"""
 
 
 class MySql(Dialect):
@@ -118,7 +137,16 @@ class MySql(Dialect):
 
     @override
     def get_DatetimeColumn_declaration(self, column: DatetimeColumn) -> str:
-        return self._get_declaration_string(column, type_string="datetime")
+        declaration = self._get_declaration_string(column, type_string="datetime(6)")
+        default_value = str(column.default_value).strip()
+
+        # The default value must have the precision of the column.
+        if _current_time_pattern.fullmatch(default_value):
+            declaration = (
+                declaration.removesuffix(str(column.default_value)) + "CURRENT_TIMESTAMP(6)"
+            )
+
+        return declaration
 
     @override
     def get_DecimalColumn_declaration(self, column: DecimalColumn) -> str:
@@ -228,6 +256,7 @@ class MySql(Dialect):
             ),
             identity_string="CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END",
             type_string="c.column_type",
+            default_string=_default_string,
             # Null for a column which does not hold characters.
             unicode_string=f"c.character_set_name IN ({_unicode_character_sets})",
         )
@@ -252,7 +281,14 @@ class MySql(Dialect):
 
         if data_type in ("tinyint", "smallint", "mediumint", "int", "bigint"):
             sizes = {"tinyint": 1, "smallint": 2, "mediumint": 4, "int": 4, "bigint": 8}
-            return {"kind": "integer", "n_bytes": sizes[data_type]}
+            n_bytes = sizes[data_type]
+
+            # The next size holds the values of an unsigned integer. None holds
+            # all those of the largest one.
+            if "unsigned" in (column_type or "") and data_type != "mediumint":
+                n_bytes = min(2 * n_bytes, 8)
+
+            return {"kind": "integer", "n_bytes": n_bytes}
 
         if data_type in ("double", "float"):
             return {"kind": "float", "is_double": data_type == "double"}

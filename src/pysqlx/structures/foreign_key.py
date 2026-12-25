@@ -35,17 +35,17 @@ class ForeignKey:
         if len(columns) != len(reference_columns):
             raise InvalidArgumentError("columns and reference_columns size mismatch")
 
-        reference_table_name = reference_columns[0].table.table_name
-
-        for column in reference_columns:
-            if column.table.table_name != reference_table_name:
-                raise InvalidArgumentError("reference_columns belong to several tables")
-
-        self.__columns = columns
-        self.__reference_columns = reference_columns
         # The columns only refer to their table weakly. Keep the table, so that
         # it lives as long as the foreign key which needs it.
-        self.__reference_table = reference_columns[0].table._get_self()
+        reference_table = reference_columns[0].table
+
+        for column in reference_columns:
+            if column.table is not reference_table:
+                raise InvalidArgumentError("reference_columns belong to several tables")
+
+        self.__columns = tuple(columns)
+        self.__reference_columns = tuple(reference_columns)
+        self.__reference_table = reference_table
 
     @property
     def columns(self) -> Sequence[Column]:
