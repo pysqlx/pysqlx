@@ -12,6 +12,7 @@ from pysqlx.structures import (
     Index,
     Join,
     Table,
+    TimeColumn,
 )
 
 
@@ -31,6 +32,13 @@ def test_table_new_columns() -> None:
     for precision, scale in ((0, 0), (10, -1), (2, 3)):
         with pytest.raises(InvalidArgumentError):
             table.append_decimal_column(column_name="e", precision=precision, scale=scale)
+
+
+def test_table_time_column() -> None:
+    column = Table(table_name="t").append_time_column(column_name="a", is_required=True)
+
+    assert isinstance(column, TimeColumn)
+    assert (column.column_name, column.is_required, column.is_primary_key) == ("a", True, False)
 
 
 def test_table_invalid_columns() -> None:

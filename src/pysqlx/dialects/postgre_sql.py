@@ -18,6 +18,7 @@ from ..structures import (
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
 )
 from .dialect import Dialect
 
@@ -110,6 +111,10 @@ class PostgreSql(Dialect):
         return self._get_declaration_string(column, type_string="text")
 
     @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time")
+
+    @override
     def get_Exists_database_string(self, query: Exists, parameters: list[Any] | None = None) -> str:
         database = cast(Database, query.structure)
 
@@ -192,6 +197,9 @@ class PostgreSql(Dialect):
 
         if data_type == "date":
             return {"kind": "date"}
+
+        if data_type in ("time without time zone", "time with time zone"):
+            return {"kind": "time"}
 
         if data_type == "boolean":
             return {"kind": "boolean"}

@@ -1,4 +1,5 @@
 import sys
+from datetime import date, time
 from types import ModuleType
 from typing import Any
 
@@ -168,6 +169,17 @@ def test_sql_server_transaction(fake_pyodbc: Any) -> None:
     client.close()
 
     assert connection.calls == ["commit", "rollback", "close"]
+
+
+def test_sql_server_parameters(fake_pyodbc: Any) -> None:
+    client = ClientFactory.get_sql_server_client(server_address="h", user_name="u", user_pass="p")
+
+    assert client._convert_parameters((1, date(2024, 1, 2), time(8, 30, 0, 5), None)) == [
+        1,
+        date(2024, 1, 2),
+        "08:30:00.000005",
+        None,
+    ]
 
 
 def test_sql_server_scenario(sql_server_client: SqlServerClient) -> None:

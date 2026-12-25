@@ -20,6 +20,7 @@ from ..structures import (
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
 )
 from .dialect import Dialect
 
@@ -123,6 +124,10 @@ class MsSql(Dialect):
         type_string += "varchar(max)"
 
         return self._get_declaration_string(column, type_string)
+
+    @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time")
 
     @override
     def get_Drop_index_string(self, query: Drop, parameters: list[Any] | None = None) -> str:
@@ -252,6 +257,9 @@ else
 
         if data_type == "date":
             return {"kind": "date"}
+
+        if data_type == "time":
+            return {"kind": "time"}
 
         if data_type == "bit":
             return {"kind": "boolean"}

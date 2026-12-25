@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from time import perf_counter
@@ -48,6 +48,7 @@ from ..structures import (
     Schema,
     Structure,
     Table,
+    TimeColumn,
 )
 
 _dialect_types: dict[str, Callable[[], Dialect]] = {
@@ -87,6 +88,13 @@ def _convert_result_value(value: Any, item: Column | Aggregate) -> Any:
 
     if isinstance(item, DateColumn):
         return date.fromisoformat(value) if isinstance(value, str) else value
+
+    if isinstance(item, TimeColumn):
+        # MySQL gives a duration, which may be negative or longer than a day.
+        if isinstance(value, timedelta) and timedelta(0) <= value < timedelta(days=1):
+            return (datetime.min + value).time()
+
+        return time.fromisoformat(value) if isinstance(value, str) else value
 
     if isinstance(item, BooleanColumn):
         return bool(value)

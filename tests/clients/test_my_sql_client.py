@@ -1,4 +1,5 @@
 import sys
+from datetime import timedelta
 from types import ModuleType
 from typing import Any
 
@@ -97,3 +98,22 @@ def test_mysql_database(mysql_client: MySqlClient) -> None:
     client.drop(database).execute()
 
     assert client.exists(database).execute() is False
+
+
+def test_mysql_durations(mysql_client: MySqlClient) -> None:
+    client = mysql_client
+    table = Table(table_name="pysqlx_durations")
+    table.append_time_column(column_name="a")
+
+    if client.exists(table).execute():
+        client.drop(table).execute()
+
+    client.create(table).execute()
+
+    # Not the time of a day, so the value stays what it is.
+    rows = ((timedelta(hours=30),), (timedelta(hours=-1),))
+    client.insert(table).execute_many(parameters_list=rows)
+
+    assert set(client.select(table).execute()) == set(rows)
+
+    client.drop(table).execute()

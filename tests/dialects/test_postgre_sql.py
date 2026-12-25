@@ -61,6 +61,7 @@ def test_postgresql_reflection() -> None:
             row("l", "boolean", default="true"),
             row("m", "numeric", precision=10, scale=2),
             row("n", "bytea"),
+            row("time", "time without time zone"),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 4}, "KIR", None),
@@ -78,6 +79,7 @@ def test_postgresql_reflection() -> None:
         ("BooleanColumn", "l", {}, "", "true"),
         ("DecimalColumn", "m", {"precision": 10}, "", None),
         ("BinaryColumn", "n", {}, "", None),
+        ("TimeColumn", "time", {}, "", None),
     ]
 
     with pytest.raises(UnsupportedOperationError):

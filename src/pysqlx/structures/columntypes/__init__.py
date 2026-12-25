@@ -12,6 +12,7 @@ from .float_column import FloatColumn
 from .integer_column import IntegerColumn
 from .logicalclause import Clause
 from .text_column import TextColumn
+from .time_column import TimeColumn
 
 __all__ = [
     "Aggregate",
@@ -26,4 +27,5 @@ __all__ = [
     "FloatColumn",
     "IntegerColumn",
     "TextColumn",
+    "TimeColumn",
 ]

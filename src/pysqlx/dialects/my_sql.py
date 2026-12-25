@@ -19,6 +19,7 @@ from ..structures import (
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
 )
 from .dialect import Dialect
 
@@ -127,6 +128,10 @@ class MySql(Dialect):
         return self._get_declaration_string(column, type_string="longtext")
 
     @override
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        return self._get_declaration_string(column, type_string="time(6)")
+
+    @override
     def get_Create_schema_string(self, query: Create, parameters: list[Any] | None = None) -> str:
         schema = cast(Schema, query.structure)
 
@@ -233,6 +238,9 @@ class MySql(Dialect):
 
         if data_type == "date":
             return {"kind": "date"}
+
+        if data_type == "time":
+            return {"kind": "time"}
 
         if data_type == "decimal":
             return {"kind": "decimal", "precision": precision}

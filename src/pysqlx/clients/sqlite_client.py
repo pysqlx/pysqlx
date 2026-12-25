@@ -2,7 +2,7 @@
 
 import sqlite3
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Self
@@ -33,7 +33,7 @@ def _convert_parameter(value: Any) -> Any:
     if isinstance(value, datetime):
         return value.isoformat(" ")
 
-    if isinstance(value, date):
+    if isinstance(value, (date, time)):
         return value.isoformat()
 
     if isinstance(value, Decimal):
@@ -76,8 +76,8 @@ def _get_connection(
 class SqliteClient(Client):
     """Client for a SQLite database, using the ``sqlite3`` module.
 
-    Dates, dates with a time and decimal numbers are stored as text, and
-    booleans as integers. They are converted back when they are read from a
+    Dates, times, dates with a time and decimal numbers are stored as text,
+    and booleans as integers. They are converted back when they are read from a
     column of the matching type.
 
     :param directory_path: the directory of the database file. Without it,

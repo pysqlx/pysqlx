@@ -64,6 +64,7 @@ def test_mysql_reflection() -> None:
             row("o", "decimal", precision=10, scale=2, column_type="decimal(10,2)"),
             row("p", "longblob", column_type="longblob"),
             row("q", "varbinary", column_type="varbinary(8)"),
+            row("time", "time", column_type="time(6)"),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 8}, "KIR", None),
@@ -84,6 +85,7 @@ def test_mysql_reflection() -> None:
         ("DecimalColumn", "o", {"precision": 10}, "", None),
         ("BinaryColumn", "p", {}, "", None),
         ("BinaryColumn", "q", {}, "", None),
+        ("TimeColumn", "time", {}, "", None),
     ]
 
     with pytest.raises(UnsupportedOperationError):

@@ -21,6 +21,10 @@ CREATE TABLE [orders] (
 PRIMARY KEY ([id], [line]),
 FOREIGN KEY ([customer_id]) REFERENCES [customers] ([id])
 )
+-- create_table_types
+CREATE TABLE [events] (
+[starts] time DEFAULT '08:30:00'
+)
 -- create_database
 UnsupportedOperationError: database creation is not supported in SQLite
 -- create_schema
@@ -86,6 +90,10 @@ SELECT [id],
 SELECT [id] FROM [customers] WHERE ((((((([full name] LIKE 'a%') AND ([code] IS NULL)) AND ([created] != '2024-01-02')) AND ([code] <= [full name])) AND ([id] >= 1.5)) AND ([full name] < 1)) AND ([code] = X'01ff')) AND ([full name] = NULL)
 -- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
 SELECT [id] FROM [customers] WHERE ((((((([full name] LIKE ?) AND ([code] IS NULL)) AND ([created] != ?)) AND ([code] <= [full name])) AND ([id] >= ?)) AND ([full name] < ?)) AND ([code] = ?)) AND ([full name] = ?)
+-- select_time
+SELECT [starts] FROM [events] WHERE [starts] BETWEEN '08:30:00' AND '17:00:00.250000'
+-- select_time [datetime.time(8, 30), datetime.time(17, 0, 0, 250000)]
+SELECT [starts] FROM [events] WHERE [starts] BETWEEN ? AND ?
 -- select_top
 SELECT [total] FROM [orders] LIMIT 5
 -- select_sorted

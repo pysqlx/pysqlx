@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 import pytest
@@ -23,6 +23,8 @@ def test_dialect_literals() -> None:
     assert dialect.get_literal_string(Decimal("1.50")) == "'1.50'"
     assert dialect.get_literal_string(date(2024, 1, 2)) == "'2024-01-02'"
     assert dialect.get_literal_string(datetime(2024, 1, 2, 3, 4, 5)) == "'2024-01-02 03:04:05'"
+    assert dialect.get_literal_string(time(3, 4, 5)) == "'03:04:05'"
+    assert dialect.get_literal_string(time(3, 4, 5, 6)) == "'03:04:05.000006'"
 
 
 def test_dialect_unsupported_structure() -> None:

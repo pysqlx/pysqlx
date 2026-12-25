@@ -63,6 +63,7 @@ Columns
    FloatColumn
    IntegerColumn
    TextColumn
+   TimeColumn
    Aggregate
 
 Conditions

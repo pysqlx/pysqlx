@@ -1,7 +1,7 @@
 """Queries whose SQL is compared for every dialect."""
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +43,9 @@ def build_cases() -> dict[str, Callable[[], Query]]:
     total = orders.append_float_column(column_name="total")
     orders.append_foreign_key(columns=[order_customer], reference_columns=[customer_id])
 
+    events = Table(table_name="events")
+    starts = events.append_time_column(column_name="starts", default_value="'08:30:00'")
+
     index = Index(index_name="by name", table=customers, columns=[name, code], is_unique=True)
     other = orders.alias("o 2")
 
@@ -53,6 +56,7 @@ def build_cases() -> dict[str, Callable[[], Query]]:
     return {
         "create_table": lambda: client.create(customers),
         "create_table_keys": lambda: client.create(orders),
+        "create_table_types": lambda: client.create(events),
         "create_database": lambda: client.create(shop),
         "create_schema": lambda: client.create(sales),
         "create_index": lambda: client.create(index),
@@ -89,6 +93,9 @@ def build_cases() -> dict[str, Callable[[], Query]]:
                 & (code == b"\x01\xff")
                 & (name == None)  # noqa: E711
             ),
+        ),
+        "select_time": lambda: client.select(
+            events, condition=starts.is_between(time(8, 30), time(17, 0, 0, 250000))
         ),
         "select_top": lambda: client.select(orders, columns=[total], limit=5),
         "select_sorted": lambda: client.select(

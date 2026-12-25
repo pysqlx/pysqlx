@@ -69,6 +69,9 @@ order in which they appear in the table. Each method returns the new column.
    * - ``append_date_column()``
      - :py:class:`~datetime.date` values
      -
+   * - ``append_time_column()``
+     - :py:class:`~datetime.time` values
+     -
    * - ``append_binary_column()``
      - :py:class:`bytes` of unlimited size
      -

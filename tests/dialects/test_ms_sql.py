@@ -70,6 +70,7 @@ def test_mssql_reflection() -> None:
             row("q", "numeric", precision=5, scale=0),
             row("r", "varbinary", size=-1),
             row("s", "image"),
+            row("time", "time"),
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 8}, "KIR", None),
@@ -92,6 +93,7 @@ def test_mssql_reflection() -> None:
         ("DecimalColumn", "q", {"precision": 5}, "", None),
         ("BinaryColumn", "r", {}, "", None),
         ("BinaryColumn", "s", {}, "", None),
+        ("TimeColumn", "time", {}, "", None),
     ]
 
     with pytest.raises(UnsupportedOperationError):

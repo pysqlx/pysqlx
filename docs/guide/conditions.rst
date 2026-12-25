@@ -40,7 +40,7 @@ Comparisons
 
 A value can be anything which the database accepts for the column: a string,
 a number, a :py:class:`~datetime.datetime`, a :py:class:`~datetime.date`, a
-:py:class:`~decimal.Decimal`, a boolean or :py:class:`bytes`. It can also be
+:py:class:`~datetime.time`, a :py:class:`~decimal.Decimal`, a boolean or :py:class:`bytes`. It can also be
 another column.
 
 To look for null values, use ``is_null()``: in SQL, nothing is equal to null,

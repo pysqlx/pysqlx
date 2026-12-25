@@ -40,6 +40,7 @@ from ..structures import (
     Schema,
     Table,
     TextColumn,
+    TimeColumn,
 )
 from ..structures.columntypes.logicalclause import (
     And,
@@ -325,6 +326,14 @@ class Dialect(ABC):
     @abstractmethod
     def get_TextColumn_declaration(self, column: TextColumn) -> str:
         """Get the declaration of a text column.
+
+        :param column: the column
+        :returns: the declaration used when creating the table
+        """
+
+    @abstractmethod
+    def get_TimeColumn_declaration(self, column: TimeColumn) -> str:
+        """Get the declaration of a time column.
 
         :param column: the column
         :returns: the declaration used when creating the table
@@ -1090,6 +1099,8 @@ ORDER BY c.ordinal_position"""
             table.append_datetime_column(**common)
         elif kind == "date":
             table.append_date_column(**common)
+        elif kind == "time":
+            table.append_time_column(**common)
         elif kind == "boolean":
             table.append_boolean_column(**common)
         elif kind == "decimal":

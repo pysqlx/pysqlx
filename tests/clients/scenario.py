@@ -1,13 +1,13 @@
 """Scenario which every client must pass, whatever its database."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 import pytest
 
 from pysqlx.clients import Client
 from pysqlx.exceptions import InvalidArgumentError, TransactionError
-from pysqlx.structures import CharStringColumn, DecimalColumn, Index, Join, Table
+from pysqlx.structures import CharStringColumn, Clause, DecimalColumn, Index, Join, Table
 
 ROWS = (
     (
@@ -37,6 +37,8 @@ ROWS = (
 
 
 def run_scenario(client: Client) -> None:
+    run_time_scenario(client)
+
     customers = Table(table_name="pysqlx_customers")
     customer_id = customers.append_integer_column(column_name="id", is_primary_key=True)
     name = customers.append_char_string_column(
@@ -331,3 +333,59 @@ def run_scenario(client: Client) -> None:
 
     assert client.exists(orders).execute() is False
     assert client.exists(customers).execute() is False
+
+
+def run_time_scenario(client: Client) -> None:
+    table = Table(table_name="pysqlx_times")
+    key = table.append_integer_column(column_name="id", is_primary_key=True)
+    opens = table.append_time_column(column_name="opens", is_required=True)
+    closes = table.append_time_column(column_name="closes")
+
+    if client.exists(table).execute():
+        client.drop(table).execute()
+
+    client.create(table).execute()
+
+    rows = (
+        (1, time(8, 30), time(17, 0, 0, 250000)),
+        (2, time(0, 0), time(23, 59, 59, 999999)),
+        (3, time(12, 15, 30), None),
+    )
+
+    client.insert(table).execute(parameters=rows[0])
+    client.insert(table).execute_many(parameters_list=rows[1:])
+
+    reflected = client.reflect("pysqlx_times").execute()
+
+    assert [type(col).__name__ for col in reflected.columns] == [
+        "IntegerColumn",
+        "TimeColumn",
+        "TimeColumn",
+    ]
+    assert [col.is_required for col in reflected.columns] == [True, True, False]
+    assert client.select(table, ascend_by=[key]).execute() == rows
+    assert client.select(reflected, ascend_by=[reflected.columns[0]]).execute() == rows
+
+    def ids(condition: Clause) -> list[int]:
+        query = client.select(table, columns=[key], condition=condition, ascend_by=[key])
+        return [row[0] for row in query.execute()]
+
+    assert ids(opens == time(8, 30)) == [1]
+    assert ids(opens != time(8, 30)) == [2, 3]
+    assert ids(opens < time(12, 0)) == [1, 2]
+    assert ids(closes == time(17, 0, 0, 250000)) == [1]
+    assert ids(closes > time(17, 0)) == [1, 2]
+    assert ids(closes.is_null()) == [3]
+    assert ids(opens.is_between(time(8, 0), time(12, 15, 30))) == [1, 3]
+    assert ids(opens.is_in_list((time(0, 0), time(12, 15, 30)))) == [2, 3]
+    assert client.select(table, columns=[opens.min(), closes.max()]).execute() == (
+        (time(0, 0), time(23, 59, 59, 999999)),
+    )
+
+    client.update(table, columns=[closes], condition=opens == time(12, 15, 30)).execute(
+        parameters=(time(20, 0),)
+    )
+
+    assert client.select(table, columns=[closes], condition=key == 3).execute() == ((time(20, 0),),)
+
+    client.drop(table).execute()

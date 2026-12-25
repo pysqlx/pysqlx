@@ -1,6 +1,7 @@
 """ODBC client."""
 
 from collections.abc import Mapping, Sequence
+from datetime import time
 from typing import Any
 
 from .._compat import override
@@ -174,6 +175,11 @@ class SqlServerClient(Client):
             self._connect(user_name, lambda: pyodbc.connect(connection_string, autocommit=True))
         )
         self._set_dialect(dialect_name)
+
+    @override
+    def _convert_parameters(self, parameters: Sequence[Any]) -> Sequence[Any]:
+        # pyodbc sends a time without its microseconds, but reads all of it.
+        return [value.isoformat() if isinstance(value, time) else value for value in parameters]
 
     @override
     def _begin_transaction(self) -> None:

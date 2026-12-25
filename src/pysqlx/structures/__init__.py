@@ -13,6 +13,7 @@ from .columntypes import (
     FloatColumn,
     IntegerColumn,
     TextColumn,
+    TimeColumn,
 )
 from .database import Database
 from .foreign_key import ForeignKey
@@ -42,4 +43,5 @@ __all__ = [
     "Structure",
     "Table",
     "TextColumn",
+    "TimeColumn",
 ]
