@@ -947,6 +947,20 @@ class Dialect(ABC):
         :returns: the SQL statement
         """
 
+    @abstractmethod
+    def get_indexes_string(self, table: Table) -> str:
+        """Get the SQL which reads the indexes of a table.
+
+        Each row holds the name of an index, one of its columns, or null when
+        it indexes something else than a whole column, and whether the index
+        is unique. The rows of an index follow each other, in the order of its
+        columns. The index of the primary key is left out, and so are the
+        indexes which :py:class:`~pysqlx.structures.Index` cannot describe.
+
+        :param table: the table
+        :returns: the SQL statement
+        """
+
     def get_reference_table(
         self,
         table: Table,
@@ -973,6 +987,7 @@ class Dialect(ABC):
         schema_string: str,
         identity_string: str,
         type_string: str = "NULL",
+        unicode_string: str = "NULL",
     ) -> str:
         """Get the SQL which reads the columns of a table from the information schema."""
         return f"""SELECT c.column_name, c.data_type, c.character_maximum_length,
@@ -982,7 +997,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-{identity_string}, {type_string}
+{identity_string}, {type_string}, {unicode_string}
 FROM information_schema.columns c
 WHERE c.table_name = {self.get_literal_string(table.table_name)}
 AND c.table_schema = {schema_string}
@@ -1021,6 +1036,7 @@ ORDER BY c.ordinal_position"""
             key_count,
             is_identity,
             column_type,
+            is_unicode,
         ) in rows:
             arguments = self._get_reflected_type(
                 str(data_type).lower(),
@@ -1028,6 +1044,9 @@ ORDER BY c.ordinal_position"""
                 precision,
                 None if column_type is None else str(column_type).lower(),
             )
+
+            if is_unicode is not None:
+                arguments["is_unicode"] = bool(is_unicode)
 
             self._append_reflected_column(
                 table,

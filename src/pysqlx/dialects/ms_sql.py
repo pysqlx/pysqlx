@@ -160,10 +160,18 @@ else
 
         return f"""if exists (
     SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
-    AND TABLE_NAME={self.get_literal_string(table.table_name)})
+    AND TABLE_NAME={self.get_literal_string(table.table_name)}
+    AND TABLE_SCHEMA={self._get_schema_string(table)})
     SELECT 1 AS result;
 else
     SELECT 0 AS result;"""
+
+    def _get_schema_string(self, table: Table) -> str:
+        """Get the SQL of the name of the schema of a table, by default that of the user."""
+        if table.schema:
+            return self.get_literal_string(table.schema.schema_name)
+
+        return "SCHEMA_NAME()"
 
     @override
     def get_Exists_index_string(self, query: Exists, parameters: list[Any] | None = None) -> str:
@@ -202,11 +210,7 @@ else
 
         return self._get_information_schema_string(
             table,
-            schema_string=(
-                self.get_literal_string(table.schema.schema_name)
-                if table.schema
-                else "SCHEMA_NAME()"
-            ),
+            schema_string=self._get_schema_string(table),
             identity_string=(
                 "COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' +"
                 " QUOTENAME(c.table_name)), c.column_name, 'IsIdentity')"
@@ -281,3 +285,18 @@ JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
 WHERE fk.parent_object_id = OBJECT_ID({name})
 ORDER BY fk.name, fkc.constraint_column_id"""
+
+    @override
+    def get_indexes_string(self, table: Table) -> str:
+        name = self.get_literal_string(self.get_table_qualifier(table))
+
+        # The types 1 and 2 are clustered and nonclustered. The key ordinal of
+        # a column which is only included in the index is 0.
+        return f"""SELECT i.name, c.name, i.is_unique
+FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE i.object_id = OBJECT_ID({name}) AND i.type IN (1, 2)
+AND i.is_primary_key = 0 AND i.has_filter = 0
+AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0
+ORDER BY i.name, ic.key_ordinal"""

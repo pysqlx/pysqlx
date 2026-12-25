@@ -158,6 +158,16 @@ ORDER BY
 -- foreign keys of orders
 SELECT id, "from", NULL, "table", "to"
 FROM pragma_foreign_key_list('orders') ORDER BY id, seq
+-- indexes of orders
+SELECT i.name, c.name, i."unique"
+FROM pragma_index_list('orders') i JOIN pragma_index_info(i.name) c
+WHERE i.origin != 'pk' AND i.partial = 0
+ORDER BY i.name, c.seqno
 -- foreign keys of customers
 SELECT id, "from", NULL, "table", "to"
 FROM pragma_foreign_key_list('customers') ORDER BY id, seq
+-- indexes of customers
+SELECT i.name, c.name, i."unique"
+FROM pragma_index_list('customers') i JOIN pragma_index_info(i.name) c
+WHERE i.origin != 'pk' AND i.partial = 0
+ORDER BY i.name, c.seqno

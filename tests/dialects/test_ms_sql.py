@@ -22,8 +22,21 @@ def row(
     keys: int = 0,
     identity: int = 0,
     column_type: str | None = None,
+    is_unicode: int | None = None,
 ) -> tuple[Any, ...]:
-    return (name, data_type, size, precision, scale, nullable, default, keys, identity, column_type)
+    return (
+        name,
+        data_type,
+        size,
+        precision,
+        scale,
+        nullable,
+        default,
+        keys,
+        identity,
+        column_type,
+        is_unicode,
+    )
 
 
 def test_mssql_queries() -> None:

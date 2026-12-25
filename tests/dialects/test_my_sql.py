@@ -21,8 +21,21 @@ def row(
     keys: int = 0,
     identity: int = 0,
     column_type: str | None = None,
+    is_unicode: int | None = None,
 ) -> tuple[Any, ...]:
-    return (name, data_type, size, precision, scale, nullable, default, keys, identity, column_type)
+    return (
+        name,
+        data_type,
+        size,
+        precision,
+        scale,
+        nullable,
+        default,
+        keys,
+        identity,
+        column_type,
+        is_unicode,
+    )
 
 
 def test_mysql_queries() -> None:
@@ -47,10 +60,10 @@ def test_mysql_reflection() -> None:
         dialect,
         [
             row("id", "bigint", nullable="NO", keys=1, identity=1, column_type="bigint"),
-            row("a", "varchar", size=50, nullable="NO", column_type="varchar(50)"),
-            row("b", "char", size=3, column_type="char(3)"),
+            row("a", "varchar", size=50, nullable="NO", column_type="varchar(50)", is_unicode=1),
+            row("b", "char", size=3, column_type="char(3)", is_unicode=0),
             row("c", "longtext", column_type="longtext"),
-            row("d", "text", column_type="text"),
+            row("d", "text", column_type="text", is_unicode=1),
             row("e", "tinyint", column_type="tinyint(1)"),
             row("f", "tinyint", column_type="tinyint"),
             row("g", "smallint", column_type="smallint"),
@@ -67,10 +80,10 @@ def test_mysql_reflection() -> None:
         ],
     ) == [
         ("IntegerColumn", "id", {"n_bytes": 8}, "KIR", None),
-        ("CharStringColumn", "a", {"size": 50, "is_fixed": False, "is_unicode": False}, "R", None),
+        ("CharStringColumn", "a", {"size": 50, "is_fixed": False, "is_unicode": True}, "R", None),
         ("CharStringColumn", "b", {"size": 3, "is_fixed": True, "is_unicode": False}, "", None),
         ("TextColumn", "c", {"is_unicode": False}, "", None),
-        ("TextColumn", "d", {"is_unicode": False}, "", None),
+        ("TextColumn", "d", {"is_unicode": True}, "", None),
         ("BooleanColumn", "e", {}, "", None),
         ("IntegerColumn", "f", {"n_bytes": 1}, "", None),
         ("IntegerColumn", "g", {"n_bytes": 2}, "", None),

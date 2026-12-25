@@ -132,7 +132,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL
+CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
 FROM information_schema.columns c
 WHERE c.table_name = 'customers'
 AND c.table_schema = 'sales'
@@ -145,7 +145,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL
+CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END, NULL, CASE WHEN getdatabaseencoding() = 'UTF8' THEN 1 ELSE 0 END
 FROM information_schema.columns c
 WHERE c.table_name = 'orders'
 AND c.table_schema = current_schema()
@@ -175,26 +175,56 @@ SELECT "customer_id" FROM "orders" WHERE "total" > %s
 ORDER BY
 "id" DESC
 -- foreign keys of orders
-SELECT rc.constraint_name, k.column_name,
-CASE WHEN k2.table_schema = k.table_schema THEN NULL ELSE k2.table_schema END,
-k2.table_name, k2.column_name
-FROM information_schema.referential_constraints rc
-JOIN information_schema.key_column_usage k ON k.constraint_name = rc.constraint_name
-AND k.constraint_schema = rc.constraint_schema
-JOIN information_schema.key_column_usage k2 ON k2.constraint_name = rc.unique_constraint_name
-AND k2.constraint_schema = rc.unique_constraint_schema
-AND k2.ordinal_position = k.position_in_unique_constraint
-WHERE k.table_name = 'orders' AND k.table_schema = current_schema()
-ORDER BY rc.constraint_name, k.ordinal_position
+SELECT fk.conname, a.attname,
+CASE WHEN rt.relnamespace = t.relnamespace THEN NULL ELSE rn.nspname END,
+rt.relname, ra.attname
+FROM pg_constraint fk
+JOIN pg_class t ON t.oid = fk.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_class rt ON rt.oid = fk.confrelid
+JOIN pg_namespace rn ON rn.oid = rt.relnamespace
+CROSS JOIN LATERAL unnest(fk.conkey, fk.confkey) WITH ORDINALITY AS k(attnum, ref_attnum, idx)
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+JOIN pg_attribute ra ON ra.attrelid = rt.oid AND ra.attnum = k.ref_attnum
+WHERE fk.contype = 'f' AND t.relname = 'orders' AND n.nspname = current_schema()
+ORDER BY fk.conname, k.idx
+-- indexes of orders
+SELECT ic.relname, a.attname, CASE WHEN i.indisunique THEN 1 ELSE 0 END
+FROM pg_index i
+JOIN pg_class ic ON ic.oid = i.indexrelid
+JOIN pg_am am ON am.oid = ic.relam
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, idx)
+LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum AND a.attnum > 0
+WHERE t.relname = 'orders' AND n.nspname = current_schema()
+AND NOT i.indisprimary AND i.indisvalid AND i.indpred IS NULL AND am.amname = 'btree'
+AND k.idx <= i.indnkeyatts
+ORDER BY ic.relname, k.idx
 -- foreign keys of customers
-SELECT rc.constraint_name, k.column_name,
-CASE WHEN k2.table_schema = k.table_schema THEN NULL ELSE k2.table_schema END,
-k2.table_name, k2.column_name
-FROM information_schema.referential_constraints rc
-JOIN information_schema.key_column_usage k ON k.constraint_name = rc.constraint_name
-AND k.constraint_schema = rc.constraint_schema
-JOIN information_schema.key_column_usage k2 ON k2.constraint_name = rc.unique_constraint_name
-AND k2.constraint_schema = rc.unique_constraint_schema
-AND k2.ordinal_position = k.position_in_unique_constraint
-WHERE k.table_name = 'customers' AND k.table_schema = 'sales'
-ORDER BY rc.constraint_name, k.ordinal_position
+SELECT fk.conname, a.attname,
+CASE WHEN rt.relnamespace = t.relnamespace THEN NULL ELSE rn.nspname END,
+rt.relname, ra.attname
+FROM pg_constraint fk
+JOIN pg_class t ON t.oid = fk.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_class rt ON rt.oid = fk.confrelid
+JOIN pg_namespace rn ON rn.oid = rt.relnamespace
+CROSS JOIN LATERAL unnest(fk.conkey, fk.confkey) WITH ORDINALITY AS k(attnum, ref_attnum, idx)
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+JOIN pg_attribute ra ON ra.attrelid = rt.oid AND ra.attnum = k.ref_attnum
+WHERE fk.contype = 'f' AND t.relname = 'customers' AND n.nspname = 'sales'
+ORDER BY fk.conname, k.idx
+-- indexes of customers
+SELECT ic.relname, a.attname, CASE WHEN i.indisunique THEN 1 ELSE 0 END
+FROM pg_index i
+JOIN pg_class ic ON ic.oid = i.indexrelid
+JOIN pg_am am ON am.oid = ic.relam
+JOIN pg_class t ON t.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, idx)
+LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum AND a.attnum > 0
+WHERE t.relname = 'customers' AND n.nspname = 'sales'
+AND NOT i.indisprimary AND i.indisvalid AND i.indpred IS NULL AND am.amname = 'btree'
+AND k.idx <= i.indnkeyatts
+ORDER BY ic.relname, k.idx

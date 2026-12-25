@@ -46,10 +46,6 @@ Known defects
 * **Conditions are not checked.** A query accepts a condition, or a
   ``having``, which uses a column of a table that is not part of the query,
   and fails in the database.
-* **Tables in a schema on SQL Server.** ``exists()`` looks a table up by
-  its name alone, in every schema.
-* **Foreign keys with the same name on PostgreSQL.** ``reflect()`` can mix
-  up two foreign keys of different tables which have the same name.
 * **Decimal numbers on SQLite.** They are stored as text and compared as
   floating point numbers, so large or precise values lose digits.
 * **Dates in the SQL shown for reading.** With SQLite,
@@ -61,9 +57,6 @@ Features
 
 * Sort by an aggregate, for example the customers by the sum of their
   orders.
-* Read the indexes of a table with ``reflect()``.
-* Keep the Unicode flag of character columns in ``reflect()`` on PostgreSQL
-  and MySQL.
 * Columns for more types, such as times, JSON and UUID. ``reflect()`` raises
   ``UnsupportedOperationError`` for a column of an unknown type.
 

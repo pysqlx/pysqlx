@@ -8,7 +8,7 @@ from pysqlx.clients import ClientFactory, MySqlClient
 from pysqlx.exceptions import ConnectionFailedError, InvalidArgumentError
 from pysqlx.structures import Database, Table
 
-from .scenario import run_scenario
+from .scenario import describe_indexes, run_scenario
 
 
 def test_mysql_names() -> None:
@@ -97,3 +97,26 @@ def test_mysql_database(mysql_client: MySqlClient) -> None:
     client.drop(database).execute()
 
     assert client.exists(database).execute() is False
+
+
+def test_mysql_indexes_and_character_sets(mysql_client: MySqlClient) -> None:
+    client = mysql_client
+
+    for sql in (
+        "DROP TABLE IF EXISTS pysqlx_t",
+        "CREATE TABLE pysqlx_t (a integer PRIMARY KEY, b varchar(50) CHARACTER SET latin1,"
+        " c varchar(50) CHARACTER SET utf8mb4, d longtext CHARACTER SET latin1,"
+        " UNIQUE KEY pysqlx_constraint (c, a), KEY pysqlx_descending (b DESC),"
+        " KEY pysqlx_prefix (a, b(5)), FULLTEXT KEY pysqlx_fulltext (b))",
+    ):
+        client._execute(sql)
+
+    described = describe_indexes(client, "pysqlx_t")
+    columns = client.reflect("pysqlx_t").execute().columns
+    client._execute("DROP TABLE pysqlx_t")
+
+    assert described == [
+        ("pysqlx_constraint", ["c", "a"], True),
+        ("pysqlx_descending", ["b"], False),
+    ]
+    assert [getattr(col, "is_unicode", None) for col in columns] == [None, False, True, False]

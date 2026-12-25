@@ -18,7 +18,7 @@ class Reflect(Query):
 
     The result is a table with the columns found in the database, to use in
     other queries. Its foreign keys are read as well, with the columns of the
-    tables they refer to.
+    tables they refer to, and so are its indexes.
 
     :param client: the client which executes the query
     :param table: the table to read the columns of, given without

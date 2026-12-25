@@ -132,7 +132,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type
+CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type, c.character_set_name IN ('utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030')
 FROM information_schema.columns c
 WHERE c.table_name = 'customers'
 AND c.table_schema = 'shop'
@@ -145,7 +145,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type
+CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END, c.column_type, c.character_set_name IN ('utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030')
 FROM information_schema.columns c
 WHERE c.table_name = 'orders'
 AND c.table_schema = DATABASE()
@@ -182,6 +182,13 @@ FROM information_schema.key_column_usage
 WHERE table_name = 'orders' AND table_schema = DATABASE()
 AND referenced_table_name IS NOT NULL
 ORDER BY constraint_name, ordinal_position
+-- indexes of orders
+SELECT index_name, CASE WHEN sub_part IS NULL THEN column_name END,
+CASE WHEN non_unique = 0 THEN 1 ELSE 0 END
+FROM information_schema.statistics
+WHERE table_name = 'orders' AND table_schema = DATABASE()
+AND index_name != 'PRIMARY' AND index_type NOT IN ('FULLTEXT', 'SPATIAL')
+ORDER BY index_name, seq_in_index
 -- foreign keys of customers
 SELECT constraint_name, column_name,
 CASE WHEN referenced_table_schema = table_schema THEN NULL ELSE referenced_table_schema END,
@@ -190,3 +197,10 @@ FROM information_schema.key_column_usage
 WHERE table_name = 'customers' AND table_schema = 'shop'
 AND referenced_table_name IS NOT NULL
 ORDER BY constraint_name, ordinal_position
+-- indexes of customers
+SELECT index_name, CASE WHEN sub_part IS NULL THEN column_name END,
+CASE WHEN non_unique = 0 THEN 1 ELSE 0 END
+FROM information_schema.statistics
+WHERE table_name = 'customers' AND table_schema = 'shop'
+AND index_name != 'PRIMARY' AND index_type NOT IN ('FULLTEXT', 'SPATIAL')
+ORDER BY index_name, seq_in_index

@@ -12,6 +12,24 @@ Added
 * ``is_not_between()``, ``is_not_in_list()`` and ``is_not_like()`` on
   columns, and ``is_not_between()`` on aggregates. They are the same as
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
+* ``reflect()`` reads the indexes of a table, into ``Table.indexes``. The
+  indexes which the package cannot describe, such as those on an expression,
+  are left out. ``Table.append_index()`` adds one by hand.
+
+Changed
+~~~~~~~
+
+* ``reflect()`` sets ``is_unicode`` on PostgreSQL and MySQL, where it was
+  always false. It is true if the encoding of the database, or the character
+  set of the column on MySQL, is one of Unicode.
+
+Fixed
+~~~~~
+
+* On SQL Server, ``exists()`` looks for a table in its schema, or in the
+  default schema of the user when it has none, instead of in every schema.
+* On PostgreSQL, ``reflect()`` no longer mixes up foreign keys of different
+  tables which have the same name.
 
 3.0.0 (2026-11-25)
 ------------------

@@ -197,6 +197,8 @@ def render(dialect: Dialect) -> str:
     ):
         lines.append(f"-- foreign keys of {table.table_name}")
         lines.append(dialect.get_foreign_keys_string(table))
+        lines.append(f"-- indexes of {table.table_name}")
+        lines.append(dialect.get_indexes_string(table))
 
     return "\n".join(lines) + "\n"
 

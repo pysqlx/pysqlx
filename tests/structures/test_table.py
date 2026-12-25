@@ -265,3 +265,18 @@ def test_table_aggregate_conditions() -> None:
     assert keys(value.max().is_not_between(2, 5)) == [3]
     assert keys(~(table.count() == 1)) == [1]
     assert len({value.sum(), value.sum()}) == 2
+
+
+def test_table_indexes() -> None:
+    table = Table(table_name="t")
+    column = table.append_integer_column(column_name="a")
+    index = Index(index_name="i", table=table, columns=[column])
+
+    assert table.indexes == []
+    assert table.append_index(index) is index
+    assert table.indexes == [index]
+
+    with pytest.raises(InvalidArgumentError):
+        Table(table_name="t").append_index(index)
+
+    assert table.clear_columns().indexes == []

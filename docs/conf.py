@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _dist_version
 
 from pysqlx.clients import Client
-from pysqlx.structures import Aggregate, Column, Table
+from pysqlx.structures import Aggregate, Column, Index, Table
 
 # -- Project information ------------------------------------------------------
 
@@ -54,7 +54,7 @@ autodoc_typehints = "description"
 # hints.
 for _module_name, _module in list(sys.modules.items()):
     if _module_name.startswith("pysqlx."):
-        for _class in (Aggregate, Column, Client, Table):
+        for _class in (Aggregate, Column, Client, Index, Table):
             if not hasattr(_module, _class.__name__):
                 setattr(_module, _class.__name__, _class)
 
