@@ -710,8 +710,8 @@ class Client(ABC):
         table: Table,
         columns: Sequence[Column | Aggregate] | None = None,
         limit: int | None = None,
-        ascend_by: Sequence[Column] | None = None,
-        descend_by: Sequence[Column] | None = None,
+        ascend_by: Sequence[Column | Aggregate] | None = None,
+        descend_by: Sequence[Column | Aggregate] | None = None,
         condition: Clause | None = None,
         offset: int | None = None,
         group_by: Sequence[Column] | None = None,
@@ -724,8 +724,10 @@ class Client(ABC):
         :param columns: the columns and the aggregates to read. All columns
             of the table, and of the joined tables, by default.
         :param limit: the maximum number of rows to read. All rows by default.
-        :param ascend_by: the columns to sort by in ascending order
-        :param descend_by: the columns to sort by in descending order
+        :param ascend_by: the columns and the aggregates to sort by in
+            ascending order
+        :param descend_by: the columns and the aggregates to sort by in
+            descending order
         :param condition: the condition which the rows satisfy
         :param offset: the number of rows to skip before reading
         :param group_by: the columns which define the groups of rows which

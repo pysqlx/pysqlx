@@ -107,6 +107,13 @@ Python 3.11 or newer (2026-11-25)
    *Why:* supporting Python 3.11 was asked for, and a module of a few lines
    avoids a dependency on ``typing_extensions``.
 
+Only select queries sort by an aggregate (2026-12-25)
+   ``select_distinct()`` and ``union()`` raise ``InvalidArgumentError`` for an
+   aggregate in ``ascend_by`` or ``descend_by``.
+
+   *Why:* they have no ``group_by``, and the databases only let them sort by
+   what they read, which is columns.
+
 How the project works
 ---------------------
 

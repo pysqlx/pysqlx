@@ -1134,18 +1134,20 @@ ORDER BY c.ordinal_position"""
 
     def _get_order_by_strings(
         self,
-        ascend_by: Sequence[Column] | None,
-        descend_by: Sequence[Column] | None,
+        ascend_by: Sequence[Column | Aggregate] | None,
+        descend_by: Sequence[Column | Aggregate] | None,
         is_qualified: bool,
     ) -> list[str]:
         order_ar = []
 
         if ascend_by:
-            order_ar += [self.get_column_qualifier(col, is_qualified) + " ASC" for col in ascend_by]
+            order_ar += [
+                self.get_select_item_string(item, is_qualified) + " ASC" for item in ascend_by
+            ]
 
         if descend_by:
             order_ar += [
-                self.get_column_qualifier(col, is_qualified) + " DESC" for col in descend_by
+                self.get_select_item_string(item, is_qualified) + " DESC" for item in descend_by
             ]
 
         return order_ar

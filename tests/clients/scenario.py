@@ -202,6 +202,25 @@ def run_scenario(client: Client) -> None:
         having=(orders.count() >= 1) & total.max().is_between(15, 25),
     ).execute() == ((1, 2),)
 
+    # Groups sorted by an aggregate, which does not have to be read.
+    def customers_by(**arguments: object) -> list[int]:
+        query = client.select(
+            orders,
+            columns=[order_customer],
+            group_by=[order_customer],
+            **arguments,  # type: ignore[arg-type]
+        )
+        return [row[0] for row in query.execute()]
+
+    assert customers_by(ascend_by=[total.sum()]) == [2, 1]
+    assert customers_by(descend_by=[total.sum()]) == [1, 2]
+    assert customers_by(ascend_by=[orders.count()], descend_by=[total.max()]) == [2, 1]
+    assert customers_by(ascend_by=[order_customer], descend_by=[total.sum()]) == [1, 2]
+    assert customers_by(descend_by=[total.sum()], limit=1) == [1]
+    assert customers_by(descend_by=[total.sum()], limit=1, offset=1) == [2]
+    assert customers_by(descend_by=[total.sum()], offset=1) == [2]
+    assert customers_by(descend_by=[total.sum()], having=total.sum() < 10) == [2]
+
     # A table joined to itself, through an alias.
     other = orders.alias("other order")
     other_id, other_customer, other_total = other.columns
@@ -234,6 +253,24 @@ def run_scenario(client: Client) -> None:
         group_by=[name],
         ascend_by=[name],
     ).execute() == (("Ada", 0), ("Grace", 1), ("O'Brien", 2))
+
+    # Joined tables, and an alias, sorted by an aggregate.
+    assert client.select(
+        customers,
+        columns=[name, total.sum()],
+        joins=[Join(table=orders, condition=customer_id == order_customer)],
+        group_by=[name],
+        descend_by=[total.sum()],
+    ).execute() == (("O'Brien", 30.0), ("Grace", 5.0))
+
+    assert client.select(
+        customers,
+        columns=[name],
+        joins=[Join(table=other, condition=customer_id == other_customer, kind="left")],
+        group_by=[name],
+        descend_by=[other_id.count(), name],
+        limit=2,
+    ).execute() == (("O'Brien",), ("Grace",))
 
     # Distinct values and unions.
     assert client.select_distinct(

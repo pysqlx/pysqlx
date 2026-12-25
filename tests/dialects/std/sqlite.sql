@@ -118,6 +118,14 @@ SUM([total]) FROM [orders] WHERE [total] > 1 GROUP BY [customer_id] HAVING ((SUM
 -- select_having [1, 10, 2, 1, 5]
 SELECT [customer_id],
 SUM([total]) FROM [orders] WHERE [total] > ? GROUP BY [customer_id] HAVING ((SUM([total]) >= ?) AND (COUNT(*) != ?)) AND (AVG([total]) BETWEEN ? AND ?) ORDER BY [customer_id] ASC
+-- select_sorted_by_aggregate
+SELECT [customer_id] FROM [orders] GROUP BY [customer_id] ORDER BY COUNT(*) ASC,
+[customer_id] ASC,
+SUM([total]) DESC LIMIT 5 OFFSET 10
+-- select_join_sorted_by_aggregate
+SELECT [customers].[full name],
+MAX([o 2].[total]) FROM [orders] INNER JOIN [customers] ON [orders].[customer_id] = [customers].[id] INNER JOIN [orders] [o 2] ON [orders].[customer_id] = [o 2].[customer_id] GROUP BY [customers].[full name] ORDER BY MAX([o 2].[total]) DESC,
+[customers].[full name] DESC LIMIT 3
 -- select_alias
 SELECT [orders].[id],
 [o 2].[id] FROM [orders] INNER JOIN [orders] [o 2] ON ([orders].[customer_id] = [o 2].[customer_id]) AND ([orders].[total] < [o 2].[total])

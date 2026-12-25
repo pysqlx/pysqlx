@@ -12,6 +12,8 @@ Added
 * ``is_not_between()``, ``is_not_in_list()`` and ``is_not_like()`` on
   columns, and ``is_not_between()`` on aggregates. They are the same as
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
+* ``ascend_by`` and ``descend_by`` of a select query accept aggregates, to
+  sort groups of rows, for example the customers by the sum of their orders.
 
 3.0.0 (2026-11-25)
 ------------------
