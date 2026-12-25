@@ -29,13 +29,48 @@ def check_cols(cols: Iterable[Column], cols_all: Sequence[Column]) -> bool:
     return all(has_col(col, cols_all) for col in cols)
 
 
-def check_clause(clause: Clause, cols_all: Sequence[Column], argument_name: str) -> None:
+def is_same_name(col0: Column, col1: Column, is_qualified: bool) -> bool:
+    """Check that two columns are written in the same way in a condition.
+
+    This holds for the same column of two objects which describe one table,
+    such as one written by hand and one read with a reflect query.
+
+    :param col0: the first column
+    :param col1: the second column
+    :param is_qualified: whether the query writes the columns with their table
+    :returns: whether both name the same column of the same table
+    """
+    table0, table1 = col0.table, col1.table
+
+    if col0.column_name != col1.column_name or table0.table_name != table1.table_name:
+        return False
+
+    if not is_qualified:
+        return True
+
+    schema0, schema1 = (
+        table.schema.schema_name if table.schema else None for table in (table0, table1)
+    )
+    return table0.alias_name == table1.alias_name and schema0 == schema1
+
+
+def check_clause(
+    clause: Clause,
+    cols_all: Sequence[Column],
+    argument_name: str,
+    is_qualified: bool = False,
+    is_exact: bool = False,
+) -> None:
     """Check that a clause only uses the allowed columns.
 
     :param clause: the clause to check
     :param cols_all: the allowed columns
     :param argument_name: what the clause is to the query, for the message of
         the error
+    :param is_qualified: whether the query writes the columns with their
+        table, as it does with joins
+    :param is_exact: whether to refuse a column of another object for the
+        same table
     :raises InvalidArgumentError: if the argument is not a clause, or if it
         uses another column
     """
@@ -43,7 +78,9 @@ def check_clause(clause: Clause, cols_all: Sequence[Column], argument_name: str)
         raise InvalidArgumentError(f'invalid {argument_name} of type "{type(clause).__name__}"')
 
     for col in clause.get_columns():
-        if not has_col(col, cols_all):
+        if not has_col(col, cols_all) and (
+            is_exact or not any(is_same_name(col, allowed, is_qualified) for allowed in cols_all)
+        ):
             raise InvalidArgumentError(
                 f'invalid {argument_name}: column "{col.column_name}" is not part of the query'
             )

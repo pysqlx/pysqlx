@@ -29,8 +29,6 @@ FOREIGN_CLAUSES = (
     order_id.is_in_list((1, customer_id)),
     total.is_between(1, customer_id),
     customer_id.is_like("a"),
-    # An alias is another table than the one it stands for.
-    other_id == 1,
 )
 
 
@@ -60,6 +58,9 @@ def test_condition_of_the_table() -> None:
     client.update(orders, condition=clause)
     client.delete(orders, condition=clause)
     client.select(other, condition=other_id == 1)
+
+    # Without joins, the names of a table and of its alias are the same.
+    client.select(orders, condition=other_id == 1)
 
 
 def test_condition_of_joined_tables() -> None:

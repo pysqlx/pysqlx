@@ -99,13 +99,13 @@ class Select(Query):
             raise InvalidArgumentError("invalid group_by")
 
         for join in joins or ():
-            check_clause(join.condition, available, "join condition")
+            check_clause(join.condition, available, "join condition", is_qualified=True)
 
         if condition is not None:
-            check_clause(condition, available, "condition")
+            check_clause(condition, available, "condition", is_qualified=bool(joins))
 
         if having is not None:
-            check_clause(having, available, "having")
+            check_clause(having, available, "having", is_qualified=bool(joins))
 
         self.__table = table
         self.__top = limit

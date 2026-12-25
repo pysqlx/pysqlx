@@ -90,7 +90,8 @@ class Union(Query):
             raise InvalidArgumentError("invalid ascend_by and descend_by")
 
         if condition is not None:
-            check_clause(condition, resolved_columns_list[0], "condition")
+            # The columns are replaced by those of the other tables.
+            check_clause(condition, resolved_columns_list[0], "condition", is_exact=True)
 
         if not isinstance(is_all, bool):
             raise InvalidArgumentError(f'invalid is_all "{is_all}"')

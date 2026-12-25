@@ -7,7 +7,7 @@ import pytest
 
 from pysqlx.clients import ClientFactory, SqliteClient
 from pysqlx.exceptions import InvalidArgumentError, PysqlxError, UnsupportedOperationError
-from pysqlx.structures import Database, Schema, Table
+from pysqlx.structures import Database, Join, Schema, Table
 
 from .scenario import run_scenario
 
@@ -374,3 +374,44 @@ def test_sqlite_unsupported() -> None:
 
     with pytest.raises(UnsupportedOperationError):
         client.select(table).execute_many(parameters_list=[(1,)])
+
+
+def test_sqlite_condition_of_another_object_for_the_table() -> None:
+    client = ClientFactory.get_sqlite_client()
+    table = Table("t")
+    key = table.append_integer_column("id", is_primary_key=True)
+    client.create(table).execute()
+    client.insert(table).execute_many([(1,), (2,), (3,)])
+
+    reflected = client.reflect("t").execute()
+    alias = table.alias("a")
+
+    assert client.select(reflected, condition=key == 1).execute() == ((1,),)
+    assert client.select(alias, condition=key == 1).execute() == ((1,),)
+    assert client.select_distinct(
+        reflected, columns=reflected.columns, condition=key == 1
+    ).execute() == ((1,),)
+    client.delete(reflected, key == 2).execute()
+    assert client.count_rows(table).execute() == 2
+
+    # With a join, the reflected table and the alias are two tables.
+    join = Join(alias, reflected.columns[0] == alias.columns[0])
+    assert client.select(
+        reflected, columns=reflected.columns, joins=[join], condition=key == 1
+    ).execute() == ((1,),)
+
+    with pytest.raises(InvalidArgumentError):
+        client.select(alias, joins=[Join(table.alias("b"), key == 1)])
+
+    # A union replaces the columns of its condition, so it needs its own.
+    with pytest.raises(InvalidArgumentError):
+        client.union(
+            table_list=[reflected, table],
+            query_list=[client.select(reflected), client.select(table)],
+            condition=key == 1,
+        )
+
+    other = Table("u").append_integer_column("id")
+
+    with pytest.raises(InvalidArgumentError):
+        client.select(table, condition=other == 1)
