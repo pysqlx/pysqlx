@@ -69,11 +69,18 @@ class Aggregate:
     def __hash__(self) -> int:
         return id(self)
 
+    def _get_operand(self, value: Any) -> Any:
+        """Convert a value like the column does, if the aggregate is one of its values."""
+        if self.column is None or self.function_name not in ("MAX", "MIN"):
+            return value
+
+        return self.column.get_operand(value)
+
     def __eq__(self, other: object) -> Equal:  # type: ignore[override]
-        return Equal(lhs=self, rhs=other)
+        return Equal(lhs=self, rhs=self._get_operand(other))
 
     def __ne__(self, other: object) -> NotEqual:  # type: ignore[override]
-        return NotEqual(lhs=self, rhs=other)
+        return NotEqual(lhs=self, rhs=self._get_operand(other))
 
     def __gt__(self, other: Any) -> GreaterThan:
         return GreaterThan(lhs=self, rhs=other)

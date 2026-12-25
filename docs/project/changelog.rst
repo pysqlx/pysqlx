@@ -56,7 +56,10 @@ Fixed
 * A ``condition``, a ``having`` or the condition of a join which uses a
   column of a table that is not part of the query raises
   ``InvalidArgumentError`` when the query is created. It failed in the
-  database. So does one which is not a clause.
+  database. So does one which is not a clause, or which uses a column whose
+  table no variable holds any more.
+* On SQL Server, a Unicode character column of more than 4000 characters is
+  created as ``nvarchar(max)``. The database rejected its size.
 * On SQL Server, ``exists()`` looks for a table in its schema, or in the
   default schema of the user when it has none, instead of in every schema.
 * On PostgreSQL, ``reflect()`` no longer mixes up foreign keys of different

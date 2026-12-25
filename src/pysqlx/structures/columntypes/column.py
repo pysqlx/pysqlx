@@ -170,6 +170,15 @@ class Column(Structure):
         """
         return NotBetween(column=self, value0=value0, value1=value1)
 
+    def get_operand(self, value: Any) -> Any:
+        """Convert a value which the column is compared with.
+
+        :param value: the value
+        :returns: what to write into the clause, which is the value itself
+            unless the column needs another form, as one which holds JSON does
+        """
+        return value
+
     def is_in_list(self, val_list: Iterable[Any]) -> InList:
         """Create a clause which holds when the column is one of the values.
 

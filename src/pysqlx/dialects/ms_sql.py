@@ -80,6 +80,10 @@ class MsSql(Dialect):
 
     @override
     def get_CharStringColumn_declaration(self, column: CharStringColumn) -> str:
+        if column.is_unicode and column.size > 4000:
+            # The largest size which nchar and nvarchar can be given.
+            return self._get_declaration_string(column, "nvarchar(max)")
+
         type_string = ""
 
         if column.is_unicode:

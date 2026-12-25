@@ -15,14 +15,6 @@ if TYPE_CHECKING:
     from ..table import Table
 
 
-def _get_operand(value: Any) -> Any:
-    """Mark a value as JSON, unless it is null or already means something in SQL."""
-    if value is None or isinstance(value, (Aggregate, Clause, Column, JsonValue)):
-        return value
-
-    return JsonValue(value)
-
-
 class JsonColumn(Column):
     """Column which holds JSON documents.
 
@@ -58,17 +50,24 @@ class JsonColumn(Column):
     __hash__ = Column.__hash__
 
     @override
+    def get_operand(self, value: Any) -> Any:
+        if value is None or isinstance(value, (Aggregate, Clause, Column, JsonValue)):
+            return value
+
+        return JsonValue(value)
+
+    @override
     def __eq__(self, other: object) -> Equal:  # type: ignore[override]
-        return super().__eq__(_get_operand(other))
+        return super().__eq__(self.get_operand(other))
 
     @override
     def __ne__(self, other: object) -> NotEqual:  # type: ignore[override]
-        return super().__ne__(_get_operand(other))
+        return super().__ne__(self.get_operand(other))
 
     @override
     def is_in_list(self, val_list: Iterable[Any]) -> InList:
-        return super().is_in_list([_get_operand(value) for value in val_list])
+        return super().is_in_list([self.get_operand(value) for value in val_list])
 
     @override
     def is_not_in_list(self, val_list: Iterable[Any]) -> NotInList:
-        return super().is_not_in_list([_get_operand(value) for value in val_list])
+        return super().is_not_in_list([self.get_operand(value) for value in val_list])

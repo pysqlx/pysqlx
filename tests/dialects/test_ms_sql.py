@@ -140,3 +140,22 @@ def test_mssql_reference_table() -> None:
 
     assert dialect.get_table_qualifier(same) == "[other]"
     assert dialect.get_table_qualifier(foreign) == "[d].[s].[other]"
+
+
+def test_mssql_large_unicode_strings() -> None:
+    dialect = Dialect()
+    table = Table(table_name="t")
+
+    for size, is_fixed, is_unicode, expected in (
+        (4000, False, True, "nvarchar(4000)"),
+        (4001, False, True, "nvarchar(max)"),
+        (4001, True, True, "nvarchar(max)"),
+        (4001, False, False, "varchar(4001)"),
+    ):
+        column = table.append_char_string_column(
+            column_name=f"c{size}{is_fixed}{is_unicode}",
+            size=size,
+            is_fixed=is_fixed,
+            is_unicode=is_unicode,
+        )
+        assert expected in dialect.get_column_declaration(column)

@@ -432,3 +432,30 @@ def test_sqlite_indexes(sqlite_client: SqliteClient) -> None:
         ("pysqlx_descending", ["b"], False),
         ("sqlite_autoindex_pysqlx_t_2", ["c", "a"], True),
     ]
+
+
+def test_sqlite_index_of_generated_column(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    client._execute(
+        "CREATE TABLE pysqlx_t (a integer, b integer GENERATED ALWAYS AS (a * 2))",
+    )
+    client._execute("CREATE INDEX pysqlx_generated ON pysqlx_t (b)")
+
+    assert describe_indexes(client, "pysqlx_t") == []
+
+
+def test_sqlite_json_aggregates() -> None:
+    client = ClientFactory.get_sqlite_client()
+    table = Table("t")
+    key = table.append_integer_column("id")
+    data = table.append_json_column("data")
+    client.create(table).execute()
+    client.insert(table).execute_many([(1, "a"), (2, {"x": 1})])
+
+    for value, expected in (("a", 1), ({"x": 1}, 2)):
+        assert client.select(
+            table, columns=[key], group_by=[key], having=data.max() == value
+        ).execute() == ((expected,),)
+        assert client.select(
+            table, columns=[key], group_by=[key], having=data.min() != value
+        ).execute() == ((3 - expected,),)

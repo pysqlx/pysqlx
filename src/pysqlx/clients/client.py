@@ -646,9 +646,12 @@ class Client(ABC):
         for row in rows:
             indexes.setdefault(row[0], []).append(row)
 
+        column_names = {column.column_name for column in table.columns}
+
         for index_name, index_rows in indexes.items():
-            if any(row[1] is None for row in index_rows):
-                # The index has an expression or a part of a column.
+            if any(row[1] not in column_names for row in index_rows):
+                # The index has an expression, a part of a column, or a column
+                # which is not read, such as a generated one of SQLite.
                 continue
 
             table.append_index(

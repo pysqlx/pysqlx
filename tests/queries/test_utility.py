@@ -5,7 +5,7 @@ import pytest
 from pysqlx.clients import ClientFactory
 from pysqlx.exceptions import InvalidArgumentError
 from pysqlx.queries import Query
-from pysqlx.structures import Clause, Join, Table
+from pysqlx.structures import Clause, Join, Schema, Table
 
 client = ClientFactory.get_sqlite_client()
 
@@ -97,3 +97,22 @@ def test_condition_which_is_no_clause() -> None:
 
     with pytest.raises(InvalidArgumentError, match='invalid condition of type "NoneType"'):
         client.delete(orders, condition=None)  # type: ignore[arg-type]
+
+
+def test_condition_of_the_same_name_in_another_schema() -> None:
+    first, second, default = (
+        Table(table_name="orders", schema=schema) for schema in (Schema("s1"), Schema("s2"), None)
+    )
+    ids = [table.append_integer_column(column_name="id") for table in (first, second, default)]
+
+    client.delete(first, condition=ids[2] == 1)
+
+    with pytest.raises(InvalidArgumentError, match="invalid condition"):
+        client.delete(first, condition=ids[1] == 1)
+
+
+def test_condition_of_a_lost_table() -> None:
+    lost_id = Table(table_name="orders").append_integer_column(column_name="id")
+
+    with pytest.raises(InvalidArgumentError, match="invalid condition"):
+        client.select(orders, condition=lost_id == 1)

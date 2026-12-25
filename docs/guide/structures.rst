@@ -220,6 +220,8 @@ An index is only read if :py:class:`~pysqlx.structures.Index` can describe it:
   are not kept.
 * The index of a ``UNIQUE`` constraint is read like a unique index. Most
   databases do not allow to drop it on its own.
+  SQLite names it ``sqlite_autoindex_...``, which is reserved: give an index
+  of its columns another name to create it elsewhere.
 * MySQL creates an index for a foreign key, which is read as well.
 
 ``is_unicode`` tells whether a column can hold Unicode characters, which is

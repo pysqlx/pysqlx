@@ -49,13 +49,21 @@ def is_same_name(col0: Column, col1: Column, is_qualified: bool) -> bool:
         # A column refers to its table weakly, and the table is gone.
         return False
 
-    if not is_qualified:
-        return True
-
+    database0, database1 = (
+        table.database.database_name if table.database else None for table in (table0, table1)
+    )
     schema0, schema1 = (
         table.schema.schema_name if table.schema else None for table in (table0, table1)
     )
-    return table0.alias_name == table1.alias_name and schema0 == schema1
+
+    if is_qualified:
+        return (table0.alias_name, database0, schema0) == (table1.alias_name, database1, schema1)
+
+    # A table without a database or a schema is in the default one, whose name
+    # is not known here.
+    return (database0 is None or database1 is None or database0 == database1) and (
+        schema0 is None or schema1 is None or schema0 == schema1
+    )
 
 
 def check_clause(

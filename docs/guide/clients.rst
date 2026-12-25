@@ -202,6 +202,8 @@ The clients hide most differences. These remain:
 * PostgreSQL stores JSON as ``jsonb``. ``reflect()`` also reads columns of the
   type ``json``, which PostgreSQL cannot compare.
 * The databases sort UUIDs differently.
+* Give UUIDs as :py:class:`~uuid.UUID` objects. SQLite compares text, so a
+  string with capital letters is another value there.
 * The times of MySQL can be negative or longer than a day. The client gives
   such a value, which another program stored, as a
   :py:class:`~datetime.timedelta`.
