@@ -462,6 +462,10 @@ class Dialect(ABC):
         :param is_qualified: whether to qualify the columns with their table
         :returns: the SQL of the clause
         """
+        # An empty list is not valid SQL.
+        if not clause.val_list:
+            return "1 = 0"
+
         return " ".join(
             (
                 self._convert_value(clause.column, parameters, is_qualified),
@@ -638,6 +642,10 @@ class Dialect(ABC):
         :param is_qualified: whether to qualify the columns with their table
         :returns: the SQL of the clause
         """
+        # An empty list is not valid SQL.
+        if not clause.val_list:
+            return "1 = 1"
+
         return " ".join(
             (
                 self._convert_value(clause.column, parameters, is_qualified),
@@ -1261,25 +1269,27 @@ ORDER BY c.ordinal_position"""
             conditions. Without it, the values are written into the SQL.
         :returns: the SQL statement
         """
-        union_str = ("\nUNION{}\n".format(" ALL" if query.is_all else "")).join(
-            [
-                " ".join(
-                    [
-                        "SELECT",
-                        ",\n".join(self.get_column_qualifier(col) for col in columns),
-                        "FROM",
-                        "(\n" + self.get_query_string(select, parameters) + "\n)",
-                        self.quote_identifier(table.table_name),
-                    ]
-                )
-                for columns, select, table in zip(
-                    query.columns_list, query.query_list, query.table_list, strict=True
-                )
-            ]
-        ) + "\n"
+        select_ar = []
 
-        if query.condition:
-            union_str += "WHERE\n" + self.get_clause_string(query.condition, parameters)
+        for columns, select, table in zip(
+            query.columns_list, query.query_list, query.table_list, strict=True
+        ):
+            sql_ar = [
+                "SELECT",
+                ",\n".join(self.get_column_qualifier(col) for col in columns),
+                "FROM",
+                "(\n" + self.get_query_string(select, parameters) + "\n)",
+                self.quote_identifier(table.table_name),
+            ]
+
+            if query.condition:
+                # The condition uses the columns of the first table.
+                condition = query.condition.replace_columns(query.columns_list[0], columns)
+                sql_ar += ["WHERE", self.get_clause_string(condition, parameters)]
+
+            select_ar.append(" ".join(sql_ar))
+
+        union_str = ("\nUNION{}\n".format(" ALL" if query.is_all else "")).join(select_ar) + "\n"
 
         order_ar = self._get_order_by_strings(query.ascend_by, query.descend_by, False)
 

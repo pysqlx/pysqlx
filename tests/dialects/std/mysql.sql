@@ -69,9 +69,9 @@ UPDATE `orders`
 SET `total`=%s
 WHERE `id` = %s
 -- delete
-DELETE FROM `orders` WHERE ((`full name` = 'O''Brien') AND (`created` > '2024-01-02 03:04:05')) OR ((`code` NOT IN ( 'a', 'b' )) AND (`id` NOT BETWEEN 1 AND 9))
+DELETE FROM `shop`.`customers` WHERE ((`full name` = 'O''Brien') AND (`created` > '2024-01-02 03:04:05')) OR ((`code` NOT IN ( 'a', 'b' )) AND (`id` NOT BETWEEN 1 AND 9))
 -- delete ["O'Brien", datetime.datetime(2024, 1, 2, 3, 4, 5), 'a', 'b', 1, 9]
-DELETE FROM `orders` WHERE ((`full name` = %s) AND (`created` > %s)) OR ((`code` NOT IN ( %s, %s )) AND (`id` NOT BETWEEN %s AND %s))
+DELETE FROM `shop`.`customers` WHERE ((`full name` = %s) AND (`created` > %s)) OR ((`code` NOT IN ( %s, %s )) AND (`id` NOT BETWEEN %s AND %s))
 -- select
 SELECT `id`,
 `line`,
@@ -87,6 +87,10 @@ SELECT `id`,
 SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE 'a%') AND (`code` IS NULL)) AND (`created` != '2024-01-02')) AND (`code` <= `full name`)) AND (`id` >= 1.5)) AND (`full name` < 1)) AND (`code` = X'01ff')) AND (`full name` = NULL)
 -- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
 SELECT `id` FROM `shop`.`customers` WHERE (((((((`full name` LIKE %s) AND (`code` IS NULL)) AND (`created` != %s)) AND (`code` <= `full name`)) AND (`id` >= %s)) AND (`full name` < %s)) AND (`code` = %s)) AND (`full name` = %s)
+-- select_empty_lists
+SELECT `total` FROM `orders` WHERE (1 = 0) OR ((1 = 1) AND (`total` > 1))
+-- select_empty_lists [1]
+SELECT `total` FROM `orders` WHERE (1 = 0) OR ((1 = 1) AND (`total` > %s))
 -- select_top
 SELECT `total` FROM `orders` LIMIT 5
 -- select_sorted
@@ -174,6 +178,34 @@ SELECT `customer_id` FROM `orders` WHERE `total` > %s
 ) `orders`
 ORDER BY
 `id` DESC
+-- union_condition
+SELECT `id`,
+`code` FROM (
+SELECT `id`,
+`code` FROM `shop`.`customers` WHERE `full name` = 'a'
+) `customers` WHERE (`id` > 2) AND (`code` != 'b')
+UNION
+SELECT `customer_id`,
+`line` FROM (
+SELECT `customer_id`,
+`line` FROM `orders` WHERE `total` > 1
+) `orders` WHERE (`customer_id` > 2) AND (`line` != 'b')
+ORDER BY
+`id` ASC
+-- union_condition ['a', 2, 'b', 1, 2, 'b']
+SELECT `id`,
+`code` FROM (
+SELECT `id`,
+`code` FROM `shop`.`customers` WHERE `full name` = %s
+) `customers` WHERE (`id` > %s) AND (`code` != %s)
+UNION
+SELECT `customer_id`,
+`line` FROM (
+SELECT `customer_id`,
+`line` FROM `orders` WHERE `total` > %s
+) `orders` WHERE (`customer_id` > %s) AND (`line` != %s)
+ORDER BY
+`id` ASC
 -- foreign keys of orders
 SELECT constraint_name, column_name,
 CASE WHEN referenced_table_schema = table_schema THEN NULL ELSE referenced_table_schema END,

@@ -68,9 +68,9 @@ UPDATE [orders]
 SET [total]=?
 WHERE [id] = ?
 -- delete
-DELETE FROM [orders] WHERE (([full name] = 'O''Brien') AND ([created] > '2024-01-02 03:04:05')) OR (([code] NOT IN ( 'a', 'b' )) AND ([id] NOT BETWEEN 1 AND 9))
+DELETE FROM [customers] WHERE (([full name] = 'O''Brien') AND ([created] > '2024-01-02 03:04:05')) OR (([code] NOT IN ( 'a', 'b' )) AND ([id] NOT BETWEEN 1 AND 9))
 -- delete ["O'Brien", datetime.datetime(2024, 1, 2, 3, 4, 5), 'a', 'b', 1, 9]
-DELETE FROM [orders] WHERE (([full name] = ?) AND ([created] > ?)) OR (([code] NOT IN ( ?, ? )) AND ([id] NOT BETWEEN ? AND ?))
+DELETE FROM [customers] WHERE (([full name] = ?) AND ([created] > ?)) OR (([code] NOT IN ( ?, ? )) AND ([id] NOT BETWEEN ? AND ?))
 -- select
 SELECT [id],
 [line],
@@ -86,6 +86,10 @@ SELECT [id],
 SELECT [id] FROM [customers] WHERE ((((((([full name] LIKE 'a%') AND ([code] IS NULL)) AND ([created] != '2024-01-02')) AND ([code] <= [full name])) AND ([id] >= 1.5)) AND ([full name] < 1)) AND ([code] = X'01ff')) AND ([full name] = NULL)
 -- select_values ['a%', datetime.date(2024, 1, 2), 1.5, True, b'\x01\xff', None]
 SELECT [id] FROM [customers] WHERE ((((((([full name] LIKE ?) AND ([code] IS NULL)) AND ([created] != ?)) AND ([code] <= [full name])) AND ([id] >= ?)) AND ([full name] < ?)) AND ([code] = ?)) AND ([full name] = ?)
+-- select_empty_lists
+SELECT [total] FROM [orders] WHERE (1 = 0) OR ((1 = 1) AND ([total] > 1))
+-- select_empty_lists [1]
+SELECT [total] FROM [orders] WHERE (1 = 0) OR ((1 = 1) AND ([total] > ?))
 -- select_top
 SELECT [total] FROM [orders] LIMIT 5
 -- select_sorted
@@ -155,6 +159,34 @@ SELECT [customer_id] FROM [orders] WHERE [total] > ?
 ) [orders]
 ORDER BY
 [id] DESC
+-- union_condition
+SELECT [id],
+[code] FROM (
+SELECT [id],
+[code] FROM [customers] WHERE [full name] = 'a'
+) [customers] WHERE ([id] > 2) AND ([code] != 'b')
+UNION
+SELECT [customer_id],
+[line] FROM (
+SELECT [customer_id],
+[line] FROM [orders] WHERE [total] > 1
+) [orders] WHERE ([customer_id] > 2) AND ([line] != 'b')
+ORDER BY
+[id] ASC
+-- union_condition ['a', 2, 'b', 1, 2, 'b']
+SELECT [id],
+[code] FROM (
+SELECT [id],
+[code] FROM [customers] WHERE [full name] = ?
+) [customers] WHERE ([id] > ?) AND ([code] != ?)
+UNION
+SELECT [customer_id],
+[line] FROM (
+SELECT [customer_id],
+[line] FROM [orders] WHERE [total] > ?
+) [orders] WHERE ([customer_id] > ?) AND ([line] != ?)
+ORDER BY
+[id] ASC
 -- foreign keys of orders
 SELECT id, "from", NULL, "table", "to"
 FROM pragma_foreign_key_list('orders') ORDER BY id, seq

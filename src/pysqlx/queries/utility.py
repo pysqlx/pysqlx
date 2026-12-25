@@ -2,7 +2,8 @@
 
 from collections.abc import Iterable, Sequence
 
-from ..structures import Column
+from ..exceptions import InvalidArgumentError
+from ..structures import Clause, Column
 
 
 def has_col(col: Column, cols_all: Iterable[Column]) -> bool:
@@ -26,6 +27,26 @@ def check_cols(cols: Iterable[Column], cols_all: Sequence[Column]) -> bool:
     :returns: whether every column is one of the allowed columns
     """
     return all(has_col(col, cols_all) for col in cols)
+
+
+def check_clause(clause: Clause, cols_all: Sequence[Column], argument_name: str) -> None:
+    """Check that a clause only uses the allowed columns.
+
+    :param clause: the clause to check
+    :param cols_all: the allowed columns
+    :param argument_name: what the clause is to the query, for the message of
+        the error
+    :raises InvalidArgumentError: if the argument is not a clause, or if it
+        uses another column
+    """
+    if not isinstance(clause, Clause):
+        raise InvalidArgumentError(f'invalid {argument_name} of type "{type(clause).__name__}"')
+
+    for col in clause.get_columns():
+        if not has_col(col, cols_all):
+            raise InvalidArgumentError(
+                f'invalid {argument_name}: column "{col.column_name}" is not part of the query'
+            )
 
 
 def check_order_by_cols(

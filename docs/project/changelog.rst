@@ -12,6 +12,27 @@ Added
 * ``is_not_between()``, ``is_not_in_list()`` and ``is_not_like()`` on
   columns, and ``is_not_between()`` on aggregates. They are the same as
   negating ``is_between()``, ``is_in_list()`` and ``is_like()`` with ``~``.
+* ``Clause.get_columns()``, the columns which a clause uses, and
+  ``Clause.replace_columns()``, a copy of a clause which uses other columns.
+
+Fixed
+~~~~~
+
+* The ``condition`` of a union applies to the rows of every table, not only
+  to those of the last one. It uses the columns read from the first table,
+  like the sorting, and they stand for the columns at the same positions of
+  the other tables. A condition on the columns of another table, which only
+  worked for the last one, raises ``InvalidArgumentError``: give it to the
+  select query of that table. So does a ``columns_list`` with different
+  numbers of columns.
+* ``is_in_list()`` without a value holds for no row and ``is_not_in_list()``
+  for every row. Both wrote SQL which the databases reject.
+* The values of ``is_in_list()`` and ``is_not_in_list()`` can be an iterator,
+  such as a generator. It was empty when the SQL was written a second time.
+* A ``condition``, a ``having`` or the condition of a join which uses a
+  column of a table that is not part of the query raises
+  ``InvalidArgumentError`` when the query is created. It failed in the
+  database.
 
 3.0.0 (2026-11-25)
 ------------------
