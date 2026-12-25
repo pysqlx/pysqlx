@@ -12,16 +12,14 @@ else.
 To check
 --------
 
-* **First daily runs.** The Tests and CodeQL workflows run daily on
-  ``master`` since version 2.1.0. Check that the first runs started and
-  passed, as the badge of the README shows their result.
 * **Slow setup of SQL Server on macOS.** The job took about 9 minutes on
   2026-12-09 and about 30 minutes since 2026-12-10, close to its limit of
   45, without a change here. Starting the container and installing the ODBC
   driver became slower. Find out why.
-* **Settings of the repository.** Confirm that these are enabled: private
-  vulnerability reporting, which ``SECURITY.md`` sends reporters to, secret
-  scanning with push protection, and the security updates of Dependabot.
+* **Settings of the repository.** These were disabled on 2026-12-25 and are
+  for the maintainer to enable: private vulnerability reporting, which
+  ``SECURITY.md`` sends reporters to, secret scanning with push protection,
+  and the security updates of Dependabot.
 
 To decide
 ---------
