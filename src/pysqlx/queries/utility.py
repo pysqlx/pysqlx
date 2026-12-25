@@ -42,7 +42,11 @@ def is_same_name(col0: Column, col1: Column, is_qualified: bool) -> bool:
     """
     table0, table1 = col0.table, col1.table
 
-    if col0.column_name != col1.column_name or table0.table_name != table1.table_name:
+    try:
+        if col0.column_name != col1.column_name or table0.table_name != table1.table_name:
+            return False
+    except ReferenceError:
+        # A column refers to its table weakly, and the table is gone.
         return False
 
     if not is_qualified:

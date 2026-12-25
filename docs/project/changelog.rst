@@ -24,6 +24,16 @@ Added
 * A figure in the README.
 * ``Clause.get_columns()``, the columns which a clause uses, and
   ``Clause.replace_columns()``, a copy of a clause which uses other columns.
+* ``reflect()`` reads the indexes of a table, into ``Table.indexes``. The
+  indexes which the package cannot describe, such as those on an expression,
+  are left out. ``Table.append_index()`` adds one by hand.
+
+Changed
+~~~~~~~
+
+* ``reflect()`` sets ``is_unicode`` on PostgreSQL and MySQL, where it was
+  always false. It is true if the encoding of the database, or the character
+  set of the column on MySQL, is one of Unicode.
 
 Fixed
 ~~~~~
@@ -47,6 +57,10 @@ Fixed
   column of a table that is not part of the query raises
   ``InvalidArgumentError`` when the query is created. It failed in the
   database. So does one which is not a clause.
+* On SQL Server, ``exists()`` looks for a table in its schema, or in the
+  default schema of the user when it has none, instead of in every schema.
+* On PostgreSQL, ``reflect()`` no longer mixes up foreign keys of different
+  tables which have the same name.
 
 3.0.0 (2026-11-25)
 ------------------

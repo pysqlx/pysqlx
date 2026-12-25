@@ -57,6 +57,24 @@ A column refers to its table weakly, a foreign key strongly (2026-11-25)
    foreign key needs the other table when the SQL is written, even if no
    variable holds it any more.
 
+Indexes are not created with their table (2026-12-25)
+   ``Table.indexes`` holds the indexes which ``reflect()`` found. Creating the
+   table does not create them. The table and its indexes refer to each other,
+   which Python cleans up. ``reflect()`` leaves out an index which
+   ``Index`` cannot describe, instead of raising an error.
+
+   *Why:* an index is a structure which is created on its own, and creating
+   it twice would fail. A table can be used without knowing all its indexes,
+   unlike with a column of an unknown type.
+
+``is_unicode`` is read as what the column can hold (2026-12-25)
+   On PostgreSQL and MySQL, ``reflect()`` takes it from the encoding of the
+   database and from the character set of the column.
+
+   *Why:* these databases have a single type for both, so the value which
+   the column was described with is not stored. This one is safe when the
+   table is created in another database, where no character is lost.
+
 The base classes do the common work (2026-11-25)
    ``Dialect`` writes the SQL which the databases have in common and
    ``Client`` executes every query. A dialect or a client defines its

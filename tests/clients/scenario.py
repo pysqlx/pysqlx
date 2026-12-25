@@ -45,6 +45,14 @@ ROWS = (
 )
 
 
+def describe_indexes(client: Client, table_name: str) -> list[tuple[str, list[str], bool]]:
+    """Describe the indexes which a client reads from the database."""
+    return [
+        (index.index_name, [col.column_name for col in index.columns], index.is_unique)
+        for index in client.reflect(table_name).execute().indexes
+    ]
+
+
 def run_scenario(client: Client) -> None:
     run_time_scenario(client)
     run_uuid_scenario(client)
@@ -99,6 +107,7 @@ def run_scenario(client: Client) -> None:
 
     assert isinstance(reflected_name, CharStringColumn)
     assert (reflected_name.size, reflected_name.is_fixed) == (50, False)
+    assert reflected_name.is_unicode is True
     assert isinstance(reflected_balance, DecimalColumn)
     assert (reflected_balance.precision, reflected_balance.scale) == (10, 2)
 
@@ -331,10 +340,21 @@ def run_scenario(client: Client) -> None:
         is_unique=True,
     )
 
+    # The index of the primary key is left out.
+    assert describe_indexes(client, "pysqlx_customers") == []
+
     for one_index in (index, unique_index):
         assert client.exists(one_index).execute() is False
         client.create(one_index).execute()
         assert client.exists(one_index).execute() is True
+
+    assert describe_indexes(client, "pysqlx_customers") == [
+        ("pysqlx_customers_key", ["name", "id"], True),
+        ("pysqlx_customers_name", ["name"], False),
+    ]
+
+    # What was read works like what was described by hand.
+    for one_index in client.reflect("pysqlx_customers").execute().indexes:
         client.drop(one_index).execute()
         assert client.exists(one_index).execute() is False
 

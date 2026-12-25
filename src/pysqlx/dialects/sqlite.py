@@ -256,3 +256,13 @@ FROM pragma_table_info({name}) p ORDER BY p.cid"""
 
         return f"""SELECT id, "from", NULL, "table", "to"
 FROM pragma_foreign_key_list({name}) ORDER BY id, seq"""
+
+    @override
+    def get_indexes_string(self, table: Table) -> str:
+        name = self.get_literal_string(table.table_name)
+
+        # An expression has no column name.
+        return f"""SELECT i.name, c.name, i."unique"
+FROM pragma_index_list({name}) i JOIN pragma_index_info(i.name) c
+WHERE i.origin != 'pk' AND i.partial = 0
+ORDER BY i.name, c.seqno"""

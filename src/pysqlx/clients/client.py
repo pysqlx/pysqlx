@@ -47,6 +47,7 @@ from ..structures import (
     DateColumn,
     DatetimeColumn,
     DecimalColumn,
+    Index,
     Join,
     JsonColumn,
     JsonValue,
@@ -591,6 +592,7 @@ class Client(ABC):
         table = self._dialect.get_reflected_table(query, self._fetch(query, parameters))
 
         self._reflect_foreign_keys(table)
+        self._reflect_indexes(table)
 
         return table
 
@@ -631,6 +633,31 @@ class Client(ABC):
             table.append_foreign_key(
                 columns=[_find_column(table, row[1]) for row in key_rows],
                 reference_columns=reference_columns,
+            )
+
+    def _reflect_indexes(self, table: Table) -> None:
+        """Add the indexes found in the database to a table read from it."""
+        rows = self._execute(self._dialect.get_indexes_string(table)).fetchall()
+
+        logger.debug('received "%s"', rows)
+
+        indexes: dict[str, list[Sequence[Any]]] = {}
+
+        for row in rows:
+            indexes.setdefault(row[0], []).append(row)
+
+        for index_name, index_rows in indexes.items():
+            if any(row[1] is None for row in index_rows):
+                # The index has an expression or a part of a column.
+                continue
+
+            table.append_index(
+                Index(
+                    index_name=index_name,
+                    table=table,
+                    columns=[_find_column(table, row[1]) for row in index_rows],
+                    is_unique=bool(index_rows[0][2]),
+                )
             )
 
     def _execute_Select(

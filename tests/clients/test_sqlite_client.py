@@ -9,7 +9,7 @@ from pysqlx.clients import ClientFactory, SqliteClient
 from pysqlx.exceptions import InvalidArgumentError, PysqlxError, UnsupportedOperationError
 from pysqlx.structures import Database, Join, Schema, Table
 
-from .scenario import run_scenario
+from .scenario import describe_indexes, run_scenario
 
 parameters0 = (
     "some str",
@@ -415,3 +415,20 @@ def test_sqlite_condition_of_another_object_for_the_table() -> None:
 
     with pytest.raises(InvalidArgumentError):
         client.select(table, condition=other == 1)
+
+
+def test_sqlite_indexes(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+
+    for sql in (
+        "CREATE TABLE pysqlx_t (a text PRIMARY KEY, b text, c integer, UNIQUE (c, a))",
+        "CREATE INDEX pysqlx_descending ON pysqlx_t (b DESC)",
+        "CREATE INDEX pysqlx_expression ON pysqlx_t (c, lower(b))",
+        "CREATE INDEX pysqlx_partial ON pysqlx_t (b) WHERE c > 1",
+    ):
+        client._execute(sql)
+
+    assert describe_indexes(client, "pysqlx_t") == [
+        ("pysqlx_descending", ["b"], False),
+        ("sqlite_autoindex_pysqlx_t_2", ["c", "a"], True),
+    ]

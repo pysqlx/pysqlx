@@ -32,6 +32,12 @@ _int_name_dict = {
     8: "bigint",
 }
 
+# The character sets which can hold every character of Unicode, or the ones of
+# its basic plane.
+_unicode_character_sets = (
+    "'utf8mb4', 'utf8mb3', 'utf8', 'ucs2', 'utf16', 'utf16le', 'utf32', 'gb18030'"
+)
+
 
 class MySql(Dialect):
     """Dialect of MySQL and MariaDB.
@@ -222,6 +228,8 @@ class MySql(Dialect):
             ),
             identity_string="CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END",
             type_string="c.column_type",
+            # Null for a column which does not hold characters.
+            unicode_string=f"c.character_set_name IN ({_unicode_character_sets})",
         )
 
     @override
@@ -282,6 +290,21 @@ FROM information_schema.key_column_usage
 WHERE table_name = {name} AND table_schema = {scope}
 AND referenced_table_name IS NOT NULL
 ORDER BY constraint_name, ordinal_position"""
+
+    @override
+    def get_indexes_string(self, table: Table) -> str:
+        name = self.get_literal_string(table.table_name)
+        database_name = self._get_database_name(table)
+        scope = self.get_literal_string(database_name) if database_name else "DATABASE()"
+
+        # An expression has no column name, and an index on the first characters
+        # of a column has a sub_part.
+        return f"""SELECT index_name, CASE WHEN sub_part IS NULL THEN column_name END,
+CASE WHEN non_unique = 0 THEN 1 ELSE 0 END
+FROM information_schema.statistics
+WHERE table_name = {name} AND table_schema = {scope}
+AND index_name != 'PRIMARY' AND index_type NOT IN ('FULLTEXT', 'SPATIAL')
+ORDER BY index_name, seq_in_index"""
 
     @override
     def get_reference_table(

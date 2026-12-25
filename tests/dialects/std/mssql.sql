@@ -45,14 +45,16 @@ DROP INDEX [by name] ON [shop].[sales].[customers]
 -- exists_table
 if exists (
     SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
-    AND TABLE_NAME='customers')
+    AND TABLE_NAME='customers'
+    AND TABLE_SCHEMA='sales')
     SELECT 1 AS result;
 else
     SELECT 0 AS result;
 -- exists_plain_table
 if exists (
     SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'
-    AND TABLE_NAME='orders')
+    AND TABLE_NAME='orders'
+    AND TABLE_SCHEMA=SCHEMA_NAME())
     SELECT 1 AS result;
 else
     SELECT 0 AS result;
@@ -187,7 +189,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL
+COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL, NULL
 FROM information_schema.columns c
 WHERE c.table_name = 'customers'
 AND c.table_schema = 'sales'
@@ -200,7 +202,7 @@ JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_
 AND k.table_schema = tc.table_schema AND k.table_name = tc.table_name
 WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
 AND k.table_name = c.table_name AND k.column_name = c.column_name),
-COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL
+COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)), c.column_name, 'IsIdentity'), NULL, NULL
 FROM information_schema.columns c
 WHERE c.table_name = 'orders'
 AND c.table_schema = SCHEMA_NAME()
@@ -271,6 +273,15 @@ JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
 WHERE fk.parent_object_id = OBJECT_ID('[orders]')
 ORDER BY fk.name, fkc.constraint_column_id
+-- indexes of orders
+SELECT i.name, c.name, i.is_unique
+FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE i.object_id = OBJECT_ID('[orders]') AND i.type IN (1, 2)
+AND i.is_primary_key = 0 AND i.has_filter = 0
+AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0
+ORDER BY i.name, ic.key_ordinal
 -- foreign keys of customers
 SELECT fk.name, pc.name,
 CASE WHEN rt.schema_id = pt.schema_id THEN NULL ELSE SCHEMA_NAME(rt.schema_id) END,
@@ -285,3 +296,12 @@ JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id
 AND rc.column_id = fkc.referenced_column_id
 WHERE fk.parent_object_id = OBJECT_ID('[shop].[sales].[customers]')
 ORDER BY fk.name, fkc.constraint_column_id
+-- indexes of customers
+SELECT i.name, c.name, i.is_unique
+FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE i.object_id = OBJECT_ID('[shop].[sales].[customers]') AND i.type IN (1, 2)
+AND i.is_primary_key = 0 AND i.has_filter = 0
+AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND ic.key_ordinal > 0
+ORDER BY i.name, ic.key_ordinal

@@ -53,7 +53,7 @@ A list can be empty: ``is_in_list(())`` holds for no row and
 A condition can only use columns of the tables of its query, which includes
 the joined tables. A column of any other table raises
 :py:class:`~pysqlx.exceptions.InvalidArgumentError` when the query is created.
-An alias of a table counts as a table of its own.
+In a query with joins, an alias of a table counts as a table of its own.
 
 Combining conditions
 --------------------

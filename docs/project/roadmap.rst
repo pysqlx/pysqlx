@@ -62,17 +62,12 @@ To decide
 Known defects
 -------------
 
-* **Tables in a schema on SQL Server.** ``exists()`` looks a table up by
-  its name alone, in every schema.
-* **Foreign keys with the same name on PostgreSQL.** ``reflect()`` can mix
-  up two foreign keys of different tables which have the same name.
+None is known.
 
 Features
 --------
 
-* Read the indexes of a table with ``reflect()``.
-* Keep the Unicode flag of character columns in ``reflect()`` on PostgreSQL
-  and MySQL.
+None is planned.
 
 Project
 -------
