@@ -450,6 +450,19 @@ class Client(ABC):
         """Convert the values which the library of the client cannot take."""
         return parameters
 
+    def _check_stored_value(self, value: Any, column: Column) -> None:
+        """Raise an error for a value which the database would change when storing it."""
+        return
+
+    def _get_query_values(self, query: Query, values: Sequence[Any]) -> Sequence[Any]:
+        """Check and convert the values which a query stores."""
+        if isinstance(query, (Insert, Update)):
+            # A wrong number of values is left to the database to reject.
+            for value, column in zip(values, query.columns, strict=False):
+                self._check_stored_value(value, column)
+
+        return _convert_query_values(query, values)
+
     def _load_json(self, value: Any) -> Any:
         """Convert what the library of the client gives for a JSON column."""
         return json.loads(value) if isinstance(value, (str, bytes)) else value
@@ -507,7 +520,7 @@ class Client(ABC):
         sql_string = self._dialect.get_query_string(query, condition_parameters)
 
         return self._execute(
-            sql_string, [*_convert_query_values(query, parameters or ()), *condition_parameters]
+            sql_string, [*self._get_query_values(query, parameters or ()), *condition_parameters]
         )
 
     def _run_many(self, query: Query, parameters_list: Sequence[Sequence[Any]]) -> Any:
@@ -517,7 +530,7 @@ class Client(ABC):
         return self._execute_many(
             sql_string,
             [
-                [*_convert_query_values(query, row), *condition_parameters]
+                [*self._get_query_values(query, row), *condition_parameters]
                 for row in parameters_list
             ],
         )

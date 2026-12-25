@@ -161,6 +161,16 @@ An empty list is a constant condition (2026-12-25)
    empty. Nothing is in an empty list, so the second holds for null values
    too. The databases have no common literal for true and false.
 
+SQLite refuses decimal numbers which it would round (2026-12-25)
+   Storing a decimal number in a ``DecimalColumn`` raises
+   ``InvalidArgumentError`` if SQLite cannot keep all its digits.
+
+   *Why:* a column declared as ``decimal`` turns its values into integers or
+   floating point numbers, and losing digits silently is worse than an error.
+   Storing text needs a collation which other programs do not have, and
+   storing scaled integers changes what they read. Both would leave the files
+   which exist behind.
+
 How the project works
 ---------------------
 

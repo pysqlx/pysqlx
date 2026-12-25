@@ -267,10 +267,45 @@ def test_sqlite_decimal_digits(sqlite_client: SqliteClient) -> None:
     for value in values:
         assert client.select(table, condition=amount == value).execute() == ((value,),)
 
-    # SQLite rounds a value with more digits when it stores it, as the guide says.
+    # A longer value is stored if SQLite keeps it, such as a whole number.
     client.truncate(table).execute()
+    client.insert(table).execute_many(
+        parameters_list=[(Decimal("4.44945277768525E+17"),), (Decimal("123456789012345678"),)]
+    )
+
+    for value in (Decimal("4.44945277768525E+17"), Decimal("123456789012345678")):
+        assert client.select(table, condition=amount == value).execute() == ((value,),)
+
+    client.delete(table, condition=amount > Decimal("2E+17")).execute()
+
+    # A value which would be rounded is refused, and nothing is stored.
+    for refused in (
+        Decimal("12345678901234567.891"),
+        Decimal("0.1234567890123456789"),
+        Decimal("123456789012345678901"),
+        Decimal("1E-400"),
+        "12345678901234567.891",
+    ):
+        with pytest.raises(InvalidArgumentError, match='"amount" has more digits'):
+            client.insert(table).execute(parameters=(refused,))
+
+        with pytest.raises(InvalidArgumentError):
+            client.insert(table).execute_many(parameters_list=[(1,), (refused,)])
+
+        with pytest.raises(InvalidArgumentError):
+            client.update(table, condition=amount > 0).execute(parameters=(refused,))
+
+    assert client.select(table).execute() == ((Decimal("123456789012345678"),),)
+
+
+def test_sqlite_decimal_in_character_column(sqlite_client: SqliteClient) -> None:
+    client = sqlite_client
+    table = Table(table_name="amounts")
+    table.append_char_string_column(column_name="amount")
+    client.create(table).execute()
+
     client.insert(table).execute(parameters=(Decimal("12345678901234567.891"),))
-    assert client.select(table).execute() != ((Decimal("12345678901234567.891"),),)
+    assert client.select(table).execute() == (("12345678901234567.891",),)
 
 
 def test_sqlite_defaults(tmp_path: Path) -> None:

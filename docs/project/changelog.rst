@@ -34,14 +34,18 @@ Changed
 * ``reflect()`` sets ``is_unicode`` on PostgreSQL and MySQL, where it was
   always false. It is true if the encoding of the database, or the character
   set of the column on MySQL, is one of Unicode.
+* With SQLite, storing a decimal number which has more digits than SQLite can
+  keep raises ``InvalidArgumentError``. It was rounded without an error.
 
 Fixed
 ~~~~~
 
 * ``get_query_string()`` shows the microseconds of a date and time with
   SQLite, PostgreSQL and MySQL, as in the value which is executed.
-* The guide describes how SQLite stores decimal numbers, which are rounded
-  beyond 15 significant digits. It said that they are stored as text.
+* With SQLite, a large whole :py:class:`~decimal.Decimal` which Python writes
+  with an exponent, such as ``4.44945277768525E+17``, is stored exactly.
+* The guide describes how SQLite stores decimal numbers. It said that they
+  are stored as text.
 * The ``condition`` of a union applies to the rows of every table, not only
   to those of the last one. It uses the columns read from the first table,
   like the sorting, and they stand for the columns at the same positions of

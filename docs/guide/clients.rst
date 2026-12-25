@@ -84,7 +84,10 @@ whatever the ``precision`` and ``scale`` of the column. This has limits:
 * Up to 15 significant digits, a number is read back with the same value,
   and compared and sorted correctly. The zeros at its end are lost: ``1.50``
   is read as ``1.5``.
-* A number with more digits is rounded when it is stored, without an error.
+* A whole number is kept up to 18 digits. Storing any other number which
+  SQLite would round raises
+  :py:class:`~pysqlx.exceptions.InvalidArgumentError`, and no row is stored.
+* A number in a condition is rounded in the same way, without an error.
 * ``sum()`` and ``avg()`` compute with floating point numbers and return
   one, or an integer if ``sum()`` only adds up integers.
 
